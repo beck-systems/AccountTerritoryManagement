@@ -9,7 +9,6 @@ Automatically assigns Account owners based on configurable geographic territory 
 ```
 force-app/
 ├── territory-rule/          # Territory Rule engine, LWC, objects
-└── case-flow/               # Case Flow Console (separate package)
 ```
 
 ---
