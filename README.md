@@ -2,6 +2,8 @@
 
 Automatically assigns Account owners based on configurable geographic territory rules, with a round-robin fallback for accounts that don't match any rule. Includes a Lightning Web Component admin UI for managing rules, round-robin rotations, and manual overrides — all with a full audit log.
 
+![Territory Management Console](images/territory-management-console.png)
+
 ---
 
 ## Project Structure
