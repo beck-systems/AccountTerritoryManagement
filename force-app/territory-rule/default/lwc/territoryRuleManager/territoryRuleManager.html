@@ -1,0 +1,402 @@
+<template>
+    <div class="slds-card slds-theme_default main-container">
+        <!-- Spinner -->
+        <template if:true={isLoading}>
+            <lightning-spinner alternative-text="Loading" size="medium" class="spinner"></lightning-spinner>
+        </template>
+
+        <!-- Header -->
+        <div class="slds-card__header slds-grid header-bar">
+            <header class="slds-media slds-media_center slds-has-flexi-truncate">
+                <div class="slds-media__figure">
+                    <lightning-icon icon-name="custom:custom78" size="medium" alternative-text="Territory Manager Icon"></lightning-icon>
+                </div>
+                <div class="slds-media__body">
+                    <h2 class="slds-card__header-title">
+                        <span class="header-title-text">Territory Management Console</span>
+                    </h2>
+                    <p class="slds-text-body_small header-subtitle">Configure geographic routing, manage round-robin queues, and perform manual reassignment.</p>
+                </div>
+            </header>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="slds-card__body">
+            <lightning-tabset variant="scoped" active-tab-value={activeTab} ontabselect={handleTabSelect}>
+                
+                <!-- Tab 1: Rules -->
+                <lightning-tab label="Territory Rules" value="rules" icon-name="utility:rules">
+                    <div class="tab-content">
+                        <!-- Filters and Actions -->
+                        <div class="slds-grid slds-grid_vertical-align-center slds-wrap filter-container slds-m-bottom_medium">
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 slds-p-horizontal_small">
+                                <lightning-combobox
+                                    name="filterBusinessLine"
+                                    label="Business Line Filter"
+                                    value={filterBusinessLine}
+                                    placeholder="Filter by Business Line"
+                                    options={businessLineOptions}
+                                    onchange={handleFilterBusinessLine}>
+                                </lightning-combobox>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 slds-p-horizontal_small filter-checkbox-container">
+                                <lightning-input
+                                    type="checkbox"
+                                    label="Show Active Only"
+                                    checked={filterActiveOnly}
+                                    onchange={handleFilterActiveOnly}>
+                                </lightning-input>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 slds-p-horizontal_small button-right">
+                                <lightning-button
+                                    variant="brand"
+                                    label="New Rule"
+                                    title="Create a new territory rule"
+                                    icon-name="utility:add"
+                                    onclick={openNewRuleModal}
+                                    class="brand-button">
+                                </lightning-button>
+                            </div>
+                        </div>
+
+                        <!-- Rules Data Table -->
+                        <div class="table-container">
+                            <template if:true={filteredRules.length}>
+                                <lightning-datatable
+                                    key-field="Id"
+                                    data={filteredRules}
+                                    columns={ruleColumns}
+                                    sorted-by={sortedBy}
+                                    sorted-direction={sortedDirection}
+                                    onsort={handleSort}
+                                    onrowaction={handleRowAction}
+                                    hide-checkbox-column>
+                                </lightning-datatable>
+                            </template>
+                            <template if:false={filteredRules.length}>
+                                <div class="slds-align_absolute-center slds-p-around_large empty-state-container">
+                                    <lightning-icon icon-name="utility:search" size="large" alternative-text="No rules found" class="empty-icon"></lightning-icon>
+                                    <p class="slds-text-heading_small slds-m-top_medium">No matching territory rules found.</p>
+                                    <p class="slds-text-body_medium slds-text-color_weak">Try adjusting your filters or click 'New Rule' to create one.</p>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </lightning-tab>
+
+                <!-- Tab 2: Round Robin -->
+                <lightning-tab label="Round Robin Rotation" value="round-robin" icon-name="utility:rotate">
+                    <div class="tab-content">
+                        <div class="info-banner slds-m-bottom_medium">
+                            <lightning-icon icon-name="utility:info" size="x-small" class="info-icon"></lightning-icon>
+                            <span class="info-text">These queues are used to route owners when no geographic rules match for the selected business line.</span>
+                        </div>
+                        
+                        <div class="slds-grid slds-wrap slds-gutters">
+                            <template for:each={rrStates} for:item="state" for:index="index">
+                                <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3 slds-m-bottom_medium" key={state.Id}>
+                                    <div class="rr-card slds-card slds-p-around_medium">
+                                        <div class="rr-header">
+                                            <h3 class="slds-text-heading_small">{state.Business_Line__c} Rotation</h3>
+                                            <span class="badge">Active Rotation</span>
+                                        </div>
+                                        <div class="rr-body slds-m-vertical_medium">
+                                            <div class="rr-stat slds-m-bottom_small">
+                                                <span class="label">Last Assigned Index:</span>
+                                                <span class="value">{state.Last_Index__c}</span>
+                                            </div>
+                                            <div class="rr-stat">
+                                                <span class="label">User Rotation List:</span>
+                                                <pre class="user-list-box">{state.User_Ids__c}</pre>
+                                            </div>
+                                        </div>
+                                        <div class="rr-footer slds-grid slds-grid_align-spread">
+                                            <lightning-button
+                                                label="Edit rotation"
+                                                icon-name="utility:edit"
+                                                variant="neutral"
+                                                data-index={index}
+                                                onclick={openEditRRModal}>
+                                            </lightning-button>
+                                            <lightning-button
+                                                label="Reset counter"
+                                                icon-name="utility:reset"
+                                                variant="border-filled"
+                                                data-index={index}
+                                                onclick={resetRRCounter}>
+                                            </lightning-button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </lightning-tab>
+
+                <!-- Tab 3: Manual Reassignment -->
+                <lightning-tab label="Manual Reassignment & Logs" value="reassign" icon-name="utility:change_owner">
+                    <div class="tab-content slds-grid slds-wrap slds-gutters">
+                        
+                        <!-- Left Panel: Account Selection & Reassignment -->
+                        <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-3">
+                            <div class="action-card slds-card slds-p-around_medium">
+                                <h3 class="slds-text-heading_small slds-m-bottom_medium">Find Account & Reassign</h3>
+                                
+                                <template if:false={isAccountSelected}>
+                                    <div class="search-section">
+                                        <lightning-input
+                                            type="search"
+                                            label="Search Accounts"
+                                            placeholder="Enter account name..."
+                                            value={searchTerm}
+                                            onchange={handleAccountSearchChange}
+                                            class="slds-m-bottom_small">
+                                        </lightning-input>
+                                        <lightning-button
+                                            label="Search"
+                                            variant="brand"
+                                            onclick={handleSearch}
+                                            class="slds-m-bottom_medium slds-stretch">
+                                        </lightning-button>
+
+                                        <!-- Search Results -->
+                                        <template if:true={foundAccounts.length}>
+                                            <ul class="slds-has-dividers_bottom-space search-results-list">
+                                                <template for:each={foundAccounts} for:item="acc">
+                                                    <li class="slds-item result-item" key={acc.Id} data-id={acc.Id} onclick={selectAccountRecord}>
+                                                        <div class="slds-grid slds-grid_align-spread">
+                                                            <strong>{acc.Name}</strong>
+                                                            <span class="slds-text-color_weak">{acc.Account_Segment__c}</span>
+                                                        </div>
+                                                        <div class="slds-text-color_weak slds-text-body_small">Owner: {acc.Owner.Name}</div>
+                                                    </li>
+                                                </template>
+                                            </ul>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                <template if:true={isAccountSelected}>
+                                    <div class="reassign-section">
+                                        <div class="selected-details slds-m-bottom_medium">
+                                            <div class="slds-grid slds-grid_align-spread">
+                                                <h4 class="slds-text-heading_medium">{selectedAccount.Name}</h4>
+                                                <lightning-button-icon icon-name="utility:close" alternative-text="Deselect" onclick={clearSelectedAccount}></lightning-button-icon>
+                                            </div>
+                                            <p class="slds-m-top_small"><strong>Segment:</strong> {selectedAccount.Account_Segment__c}</p>
+                                            <p><strong>Current Owner:</strong> {selectedAccount.Owner.Name}</p>
+                                        </div>
+
+                                        <template if:true={userOptions.length}>
+                                            <lightning-combobox
+                                                name="userDropdown"
+                                                label="Select New Owner from Rotation Pool"
+                                                value={selectedUserId}
+                                                placeholder="Choose User"
+                                                options={userOptions}
+                                                onchange={handleUserDropdownChange}
+                                                class="slds-m-bottom_medium">
+                                            </lightning-combobox>
+                                            <lightning-button
+                                                label="Reassign Owner"
+                                                variant="brand"
+                                                onclick={reassignAccountOwner}
+                                                class="slds-stretch">
+                                            </lightning-button>
+                                        </template>
+                                        <template if:false={userOptions.length}>
+                                            <div class="warning-banner">
+                                                <lightning-icon icon-name="utility:warning" size="x-small" class="warning-icon"></lightning-icon>
+                                                <span>No users defined in the round-robin queue for this segment. Please add rotation users first.</span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Log Viewer -->
+                        <div class="slds-col slds-size_1-of-1 slds-medium-size_2-of-3">
+                            <div class="log-card slds-card slds-p-around_medium">
+                                <h3 class="slds-text-heading_small slds-m-bottom_medium">Assignment Logs</h3>
+                                <template if:true={isAccountSelected}>
+                                    <template if:true={recentLogs.length}>
+                                        <div class="table-container text-wrap">
+                                            <lightning-datatable
+                                                key-field="Id"
+                                                data={recentLogs}
+                                                columns={logColumns}
+                                                hide-checkbox-column>
+                                            </lightning-datatable>
+                                        </div>
+                                    </template>
+                                    <template if:false={recentLogs.length}>
+                                        <p class="slds-text-color_weak slds-align_absolute-center slds-p-around_medium">No territory assignment logs recorded for this account.</p>
+                                    </template>
+                                </template>
+                                <template if:false={isAccountSelected}>
+                                    <div class="slds-align_absolute-center slds-p-around_large empty-state-container">
+                                        <lightning-icon icon-name="utility:activity" size="large" alternative-text="Select account to see logs" class="empty-icon"></lightning-icon>
+                                        <p class="slds-text-heading_small slds-m-top_medium">No account selected.</p>
+                                        <p class="slds-text-body_medium slds-text-color_weak">Select an account in the left panel to display its routing and assignment logs.</p>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                    </div>
+                </lightning-tab>
+
+            </lightning-tabset>
+        </div>
+
+        <!-- Dialog Modal: Create/Edit Territory Rule -->
+        <template if:true={isRuleModalOpen}>
+            <section role="dialog" tabindex="-1" aria-modal="true" class="slds-modal slds-fade-in-open">
+                <div class="slds-modal__container modal-container-override">
+                    <header class="slds-modal__header modal-header-bar">
+                        <lightning-button-icon
+                            icon-name="utility:close"
+                            alternative-text="Close"
+                            onclick={closeRuleModal}
+                            class="slds-modal__close"
+                            variant="bare-inverse">
+                        </lightning-button-icon>
+                        <h2 class="slds-modal__title slds-hyphenate">{ruleModalTitle}</h2>
+                    </header>
+                    <div class="slds-modal__content slds-p-around_medium modal-body">
+                        <div class="slds-grid slds-wrap slds-gutters">
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-combobox
+                                    name="Business_Line__c"
+                                    label="Business Line"
+                                    value={currentRule.Business_Line__c}
+                                    options={modalBusinessLineOptions}
+                                    onchange={handleRuleFieldChange}
+                                    required>
+                                </lightning-combobox>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-combobox
+                                    name="Address_Type__c"
+                                    label="Address Type"
+                                    value={currentRule.Address_Type__c}
+                                    options={addressTypeOptions}
+                                    onchange={handleRuleFieldChange}
+                                    required>
+                                </lightning-combobox>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-input
+                                    type="text"
+                                    name="Country__c"
+                                    label="Country (Leave blank for wild card)"
+                                    value={currentRule.Country__c}
+                                    onchange={handleRuleFieldChange}>
+                                </lightning-input>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-input
+                                    type="text"
+                                    name="State__c"
+                                    label="State (Leave blank for wild card)"
+                                    value={currentRule.State__c}
+                                    onchange={handleRuleFieldChange}>
+                                </lightning-input>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-combobox
+                                    id="user-picker"
+                                    name="Assigned_User_Id__c"
+                                    label="Assigned User"
+                                    value={currentRule.Assigned_User_Id__c}
+                                    options={activeUserOptions}
+                                    placeholder="Select User..."
+                                    onchange={handleUserChange}
+                                    required>
+                                </lightning-combobox>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_small">
+                                <lightning-input
+                                    type="number"
+                                    name="Priority__c"
+                                    label="Priority"
+                                    value={currentRule.Priority__c}
+                                    onchange={handleRuleFieldChange}
+                                    required>
+                                </lightning-input>
+                            </div>
+                            <div class="slds-col slds-size_1-of-1 slds-m-top_small">
+                                <lightning-input
+                                    type="checkbox"
+                                    name="Is_Active__c"
+                                    label="Active"
+                                    checked={currentRule.Is_Active__c}
+                                    onchange={handleRuleFieldChange}>
+                                </lightning-input>
+                            </div>
+                        </div>
+                    </div>
+                    <footer class="slds-modal__footer modal-footer-bar">
+                        <lightning-button
+                            label="Cancel"
+                            onclick={closeRuleModal}
+                            class="slds-m-right_x-small">
+                        </lightning-button>
+                        <lightning-button
+                            variant="brand"
+                            label="Save"
+                            onclick={saveRuleRecord}>
+                        </lightning-button>
+                    </footer>
+                </div>
+            </section>
+            <div class="slds-backdrop slds-backdrop_open"></div>
+        </template>
+
+        <!-- Dialog Modal: Edit Round Robin State -->
+        <template if:true={isRRModalOpen}>
+            <section role="dialog" tabindex="-1" aria-modal="true" class="slds-modal slds-fade-in-open">
+                <div class="slds-modal__container modal-container-override">
+                    <header class="slds-modal__header modal-header-bar">
+                        <lightning-button-icon
+                            icon-name="utility:close"
+                            alternative-text="Close"
+                            onclick={closeRRModal}
+                            class="slds-modal__close"
+                            variant="bare-inverse">
+                        </lightning-button-icon>
+                        <h2 class="slds-modal__title slds-hyphenate">Edit {currentRRState.Business_Line__c} Rotation Users</h2>
+                    </header>
+                    <div class="slds-modal__content slds-p-around_medium modal-body">
+                        <lightning-textarea
+                            name="User_Ids__c"
+                            label="User ID rotation list (One 18-character ID per line)"
+                            value={currentRRState.User_Ids__c}
+                            placeholder="Enter User IDs..."
+                            onchange={handleRRFieldChange}
+                            rows="8">
+                        </lightning-textarea>
+                        <p class="slds-text-body_small slds-text-color_weak slds-m-top_small">
+                            Note: Changing the rotation list will automatically reset the rotation index counter to -1 (the next assignment starts at the first user in the list).
+                        </p>
+                    </div>
+                    <footer class="slds-modal__footer modal-footer-bar">
+                        <lightning-button
+                            label="Cancel"
+                            onclick={closeRRModal}
+                            class="slds-m-right_x-small">
+                        </lightning-button>
+                        <lightning-button
+                            variant="brand"
+                            label="Save Settings"
+                            onclick={saveRRState}>
+                        </lightning-button>
+                    </footer>
+                </div>
+            </section>
+            <div class="slds-backdrop slds-backdrop_open"></div>
+        </template>
+
+    </div>
+</template>
