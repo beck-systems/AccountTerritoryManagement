@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description
+  >Maps alternate spellings of countries and states/provinces to one canonical code so rules match regardless of how reps type addresses.</description>
+    <label>Location Alias</label>
+    <pluralLabel>Location Aliases</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<GlobalValueSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customValue>
+        <fullName>Commercial</fullName>
+        <default>false</default>
+        <label>Commercial</label>
+    </customValue>
+    <customValue>
+        <fullName>Small Business</fullName>
+        <default>false</default>
+        <label>Small Business</label>
+    </customValue>
+    <customValue>
+        <fullName>Partners</fullName>
+        <default>false</default>
+        <label>Partners</label>
+    </customValue>
+    <description
+  >Single source of truth for go-to-market segments. Shared by Account, Territory Rule and Assignment Pool.</description>
+    <masterLabel>Territory Segment</masterLabel>
+    <sorted>false</sorted>
+</GlobalValueSet>

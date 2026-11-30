@@ -1,0 +1,102 @@
+<template>
+  <div class="slds-p-around_medium">
+    <lightning-layout multiple-rows vertical-align="end">
+      <lightning-layout-item
+        size="12"
+        medium-device-size="3"
+        padding="horizontal-small"
+      >
+        <lightning-combobox
+          label="Segment"
+          value={segmentFilter}
+          options={filterOptions}
+          onchange={handleSegmentFilter}
+        ></lightning-combobox>
+      </lightning-layout-item>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="4"
+        padding="horizontal-small"
+      >
+        <lightning-input
+          type="search"
+          label="Search rules"
+          placeholder="Rule, state, user or pool"
+          onchange={handleSearch}
+        ></lightning-input>
+      </lightning-layout-item>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="2"
+        padding="horizontal-small"
+      >
+        <lightning-input
+          type="toggle"
+          label="Show inactive"
+          checked={showInactive}
+          message-toggle-active=""
+          message-toggle-inactive=""
+          onchange={handleShowInactive}
+        ></lightning-input>
+      </lightning-layout-item>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="3"
+        padding="horizontal-small"
+        class="slds-text-align_right"
+      >
+        <lightning-button-group>
+          <lightning-button
+            label="Test in simulator"
+            icon-name="utility:preview"
+            onclick={handleOpenSimulator}
+          ></lightning-button>
+          <lightning-button
+            variant="brand"
+            label="New rule"
+            icon-name="utility:add"
+            onclick={handleNew}
+          ></lightning-button>
+        </lightning-button-group>
+      </lightning-layout-item>
+    </lightning-layout>
+
+    <p
+      class="slds-text-body_small slds-text-color_weak slds-m-vertical_small slds-p-horizontal_small"
+    >
+      {summary}
+    </p>
+
+    <template lwc:if={error}>
+      <div class="slds-notify slds-notify_alert slds-alert_error" role="alert">
+        Could not load rules. Make sure you have the Territory Manager
+        permission set.
+      </div>
+    </template>
+    <template lwc:elseif={hasRows}>
+      <lightning-datatable
+        key-field="id"
+        data={rows}
+        columns={columns}
+        hide-checkbox-column
+        onrowaction={handleRowAction}
+      ></lightning-datatable>
+    </template>
+    <template lwc:else>
+      <div
+        class="slds-illustration slds-illustration_small slds-p-around_large slds-text-align_center"
+      >
+        <lightning-icon
+          icon-name="utility:rules"
+          size="large"
+          alternative-text=""
+        ></lightning-icon>
+        <h3 class="slds-text-heading_small slds-m-top_small">No rules yet</h3>
+        <p class="slds-text-body_regular slds-text-color_weak">
+          Without rules every Account goes to its segment's default pool. Add a
+          rule to route a region to a person or a team.
+        </p>
+      </div>
+    </template>
+  </div>
+</template>

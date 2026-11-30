@@ -2,15 +2,11 @@
   "packageDirectories": [
     {
       "path": "force-app/territory-rule",
-      "default": false
-    },
-    {
-      "path": "force-app/case-flow",
       "default": true
     }
   ],
-  "name": "devAntiGravityTest",
+  "name": "account-territory-management",
   "namespace": "",
   "sfdcLoginUrl": "https://login.salesforce.com",
-  "sourceApiVersion": "66.0"
+  "sourceApiVersion": "62.0"
 }

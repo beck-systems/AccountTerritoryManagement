@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Previous_Owner__c</fullName>
+    <description>Owner before this assignment.</description>
+    <label>Previous Owner</label>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel
+  >Territory Assignment Logs (Previous Owner)</relationshipLabel>
+    <relationshipName>Territory_Assignment_Logs_Previous</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

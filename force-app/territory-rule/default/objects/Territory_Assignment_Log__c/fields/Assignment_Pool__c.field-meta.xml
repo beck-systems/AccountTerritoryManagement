@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Assignment_Pool__c</fullName>
+    <description>Pool that supplied the owner, if any.</description>
+    <label>Assignment Pool</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>Assignment_Pool__c</referenceTo>
+    <relationshipLabel>Assignment Logs</relationshipLabel>
+    <relationshipName>Assignment_Logs</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

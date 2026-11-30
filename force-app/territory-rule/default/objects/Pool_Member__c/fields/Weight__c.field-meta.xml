@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Weight__c</fullName>
+    <description
+  >Relative share of new Accounts. Weight 2 gets twice as many as weight 1.</description>
+    <inlineHelpText
+  >Relative share of Accounts. A member with weight 2 receives roughly twice as many as weight 1.</inlineHelpText>
+    <label>Weight</label>
+    <defaultValue>1</defaultValue>
+    <precision>3</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <unique>false</unique>
+    <type>Number</type>
+</CustomField>

@@ -1,0 +1,125 @@
+<template>
+  <div class="slds-p-around_medium slds-is-relative">
+    <template lwc:if={loading}>
+      <lightning-spinner
+        alternative-text="Loading"
+        size="small"
+      ></lightning-spinner>
+    </template>
+
+    <lightning-layout>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="6"
+        padding="horizontal-small"
+      >
+        <lightning-record-picker
+          label="Account"
+          placeholder="Search Accounts…"
+          object-api-name="Account"
+          onchange={handleAccount}
+        ></lightning-record-picker>
+      </lightning-layout-item>
+    </lightning-layout>
+
+    <template lwc:if={account}>
+      <lightning-layout multiple-rows class="slds-m-top_medium">
+        <lightning-layout-item
+          size="12"
+          medium-device-size="6"
+          padding="around-small"
+        >
+          <div class="slds-box">
+            <h2 class="slds-text-heading_small slds-m-bottom_small">
+              <a href={accountUrl} target="_blank">{account.Name}</a>
+              <template lwc:if={isLocked}>
+                <lightning-badge
+                  label="Owner locked"
+                  icon-name="utility:lock"
+                  class="slds-m-left_small"
+                ></lightning-badge>
+              </template>
+            </h2>
+            <dl class="slds-list_horizontal slds-wrap">
+              <dt class="slds-item_label slds-text-color_weak">Owner</dt>
+              <dd class="slds-item_detail">{account.Owner.Name}</dd>
+              <dt class="slds-item_label slds-text-color_weak">Segment</dt>
+              <dd class="slds-item_detail">{account.Segment__c}</dd>
+              <dt class="slds-item_label slds-text-color_weak">Matched rule</dt>
+              <dd class="slds-item_detail">{matchedRule}</dd>
+              <dt class="slds-item_label slds-text-color_weak">Billing</dt>
+              <dd class="slds-item_detail">{billingText}</dd>
+              <dt class="slds-item_label slds-text-color_weak">Shipping</dt>
+              <dd class="slds-item_detail">{shippingText}</dd>
+            </dl>
+            <lightning-button
+              class="slds-m-top_small"
+              label={lockButtonLabel}
+              icon-name={lockButtonIcon}
+              onclick={handleToggleLock}
+            ></lightning-button>
+          </div>
+        </lightning-layout-item>
+
+        <lightning-layout-item
+          size="12"
+          medium-device-size="6"
+          padding="around-small"
+        >
+          <div class="slds-box">
+            <h2 class="slds-text-heading_small slds-m-bottom_small">
+              Change owner
+            </h2>
+            <lightning-record-picker
+              class="owner-picker"
+              label="New owner"
+              placeholder="Search active users…"
+              object-api-name="User"
+              filter={activeUserFilter}
+              onchange={handleNewOwner}
+            ></lightning-record-picker>
+            <lightning-input
+              class="slds-m-top_small"
+              type="checkbox"
+              label="Lock the new owner (rules and realignment will skip this Account)"
+              checked={lockOwner}
+              onchange={handleLockChoice}
+            ></lightning-input>
+            <p
+              class="slds-text-body_small slds-text-color_weak slds-m-top_x-small"
+            >
+              Contacts and open Opportunities held by the current owner move
+              with the Account.
+            </p>
+            <lightning-button
+              class="slds-m-top_small"
+              variant="brand"
+              label="Reassign"
+              onclick={handleReassign}
+              disabled={reassignDisabled}
+            ></lightning-button>
+          </div>
+        </lightning-layout-item>
+      </lightning-layout>
+
+      <h3
+        class="slds-text-heading_small slds-m-top_medium slds-m-bottom_x-small slds-p-horizontal_small"
+      >
+        Assignment history
+      </h3>
+      <template lwc:if={hasLogs}>
+        <lightning-datatable
+          key-field="Id"
+          data={logRows}
+          columns={logColumns}
+          hide-checkbox-column
+        ></lightning-datatable>
+      </template>
+      <template lwc:else>
+        <p class="slds-p-horizontal_small slds-text-color_weak">
+          No assignment history for this Account yet.
+        </p>
+      </template>
+    </template>
+  </div>
+</template>

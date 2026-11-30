@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+    Phase 1 (runs on every deploy, safe to repeat).
+    Removes the v1 console and its controller after the new console has replaced it on the
+    Territory Management page. Applied as post-destructive changes, so the flexipage is switched
+    to territoryConsole before the old component is deleted.
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>territoryRuleManager</members>
+        <name>LightningComponentBundle</name>
+    </types>
+    <types>
+        <members>TerritoryRuleController</members>
+        <members>TerritoryRuleControllerTest</members>
+        <name>ApexClass</name>
+    </types>
+    <version>62.0</version>
+</Package>

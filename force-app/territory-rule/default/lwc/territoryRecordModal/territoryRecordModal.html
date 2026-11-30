@@ -1,0 +1,54 @@
+<template>
+  <lightning-modal-header label={label}>
+    <template lwc:if={description}>
+      <p class="slds-m-top_x-small">{description}</p>
+    </template>
+  </lightning-modal-header>
+  <lightning-modal-body>
+    <lightning-record-edit-form
+      object-api-name={objectApiName}
+      record-id={recordId}
+      onsuccess={handleSuccess}
+      onerror={handleError}
+    >
+      <lightning-messages></lightning-messages>
+      <lightning-layout multiple-rows>
+        <template for:each={fieldList} for:item="field">
+          <lightning-layout-item
+            key={field.key}
+            size="12"
+            medium-device-size={field.size}
+            padding="horizontal-small"
+          >
+            <lightning-input-field
+              field-name={field.fieldName}
+              value={field.value}
+            ></lightning-input-field>
+          </lightning-layout-item>
+        </template>
+      </lightning-layout>
+      <template for:each={hiddenList} for:item="hidden">
+        <lightning-input-field
+          key={hidden.key}
+          field-name={hidden.fieldName}
+          value={hidden.value}
+          class="slds-hide"
+        ></lightning-input-field>
+      </template>
+    </lightning-record-edit-form>
+  </lightning-modal-body>
+  <lightning-modal-footer>
+    <lightning-button
+      label="Cancel"
+      onclick={handleCancel}
+      disabled={saving}
+    ></lightning-button>
+    <lightning-button
+      class="slds-m-left_x-small"
+      variant="brand"
+      label={saveLabel}
+      onclick={handleSave}
+      disabled={saving}
+    ></lightning-button>
+  </lightning-modal-footer>
+</template>

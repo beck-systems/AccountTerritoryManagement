@@ -1,178 +1,321 @@
-@isTest
+@IsTest
 private class AccountTerritoryTriggerTest {
+  @IsTest
+  static void insertAssignsOwnerFromMatchingRule() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    insert TerritoryTestFactory.userRule(
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY',
+      rep.Id,
+      10
+    );
 
-    @testSetup
-    static void setupData() {
-        Profile p = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
-        List<User> testUsers = new List<User>();
-        for (Integer i = 0; i < 2; i++) {
-            testUsers.add(new User(
-                Alias = 'trig' + i,
-                Email = 'triggeruser' + i + '@example.com',
-                EmailEncodingKey = 'UTF-8',
-                LastName = 'Testing' + i,
-                LanguageLocaleKey = 'en_US',
-                LocaleSidKey = 'en_US',
-                ProfileId = p.Id,
-                TimeZoneSidKey = 'America/Los_Angeles',
-                UserName = 'territorytriggeruser' + i + '@example.com.antigravity'
-            ));
-        }
-        insert testUsers;
+    Account acc = TerritoryTestFactory.account(
+      'Acme',
+      TerritoryTestFactory.COMMERCIAL,
+      'United States',
+      'New York'
+    );
+    Test.startTest();
+    insert acc;
+    Test.stopTest();
 
-        List<Territory_Rule__c> rules = new List<Territory_Rule__c>();
-        rules.add(new Territory_Rule__c(
-            Business_Line__c = 'Commercial',
-            Address_Type__c = 'Billing',
-            State__c = 'NY',
-            Country__c = 'US',
-            Assigned_User_Id__c = testUsers[0].Id,
-            Priority__c = 10,
-            Is_Active__c = true
-        ));
+    Account saved = [
+      SELECT OwnerId, Matched_Territory_Rule__c
+      FROM Account
+      WHERE Id = :acc.Id
+    ];
+    Assert.areEqual(
+      rep.Id,
+      saved.OwnerId,
+      'Aliases ("New York", "United States") should match the NY/US rule'
+    );
+    Assert.isNotNull(saved.Matched_Territory_Rule__c);
 
-        rules.add(new Territory_Rule__c(
-            Business_Line__c = 'Commercial',
-            Address_Type__c = 'Billing',
-            State__c = 'TX',
-            Country__c = 'US',
-            Assigned_User_Id__c = testUsers[1].Id,
-            Priority__c = 20,
-            Is_Active__c = true
-        ));
-        insert rules;
+    List<Territory_Assignment_Log__c> logs = TerritoryTestFactory.logsFor(
+      acc.Id
+    );
+    Assert.areEqual(1, logs.size());
+    Assert.areEqual(
+      TerritoryAssignmentService.METHOD_RULE,
+      logs[0].Assignment_Method__c
+    );
+    Assert.areEqual(
+      TerritoryAssignmentService.SOURCE_INSERT,
+      logs[0].Triggered_By__c
+    );
+    Assert.areEqual(UserInfo.getUserId(), logs[0].Previous_Owner__c);
+  }
+
+  @IsTest
+  static void ruleCanRouteToAPool() {
+    List<User> reps = TerritoryTestFactory.createUsers(2);
+    Assignment_Pool__c pool = TerritoryTestFactory.createPool(
+      'East',
+      TerritoryTestFactory.COMMERCIAL,
+      false,
+      reps
+    );
+    insert TerritoryTestFactory.poolRule(
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY',
+      pool.Id,
+      10
+    );
+
+    List<Account> accounts = new List<Account>();
+    for (Integer i = 0; i < 4; i++) {
+      accounts.add(
+        TerritoryTestFactory.account(
+          'NY ' + i,
+          TerritoryTestFactory.COMMERCIAL,
+          'US',
+          'NY'
+        )
+      );
     }
+    insert accounts;
 
-    @isTest
-    static void testInsertAndOwnerAssigned() {
-        User u0 = [SELECT Id FROM User WHERE UserName = 'territorytriggeruser0@example.com.antigravity' LIMIT 1];
-
-        Account acc = new Account(
-            Name = 'Trigger Insert NY Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
-
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u0.Id, updatedAcc.OwnerId, 'Owner should be assigned to User 0 upon insert');
+    Map<Id, Integer> perOwner = new Map<Id, Integer>();
+    for (Account acc : [SELECT OwnerId FROM Account WHERE Id IN :accounts]) {
+      perOwner.put(
+        acc.OwnerId,
+        perOwner.containsKey(acc.OwnerId) ? perOwner.get(acc.OwnerId) + 1 : 1
+      );
     }
+    Assert.areEqual(2, perOwner.get(reps[0].Id));
+    Assert.areEqual(2, perOwner.get(reps[1].Id));
+    Assert.areEqual(
+      4,
+      [
+        SELECT COUNT()
+        FROM Territory_Assignment_Log__c
+        WHERE
+          Assignment_Pool__c = :pool.Id
+          AND Assignment_Method__c = 'Round Robin'
+      ]
+    );
+  }
 
-    @isTest
-    static void testUpdateAndOwnerReassigned() {
-        User u0 = [SELECT Id FROM User WHERE UserName = 'territorytriggeruser0@example.com.antigravity' LIMIT 1];
-        User u1 = [SELECT Id FROM User WHERE UserName = 'territorytriggeruser1@example.com.antigravity' LIMIT 1];
+  @IsTest
+  static void unmatchedAccountsFallBackToDefaultPool() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    Assignment_Pool__c pool = TerritoryTestFactory.createPool(
+      'Commercial catch-all',
+      TerritoryTestFactory.COMMERCIAL,
+      true,
+      new List<User>{ rep }
+    );
 
-        Account acc = new Account(
-            Name = 'Trigger Reassign Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-        insert acc;
+    Account acc = TerritoryTestFactory.account(
+      'Nowhere Inc',
+      TerritoryTestFactory.COMMERCIAL,
+      'FR',
+      null
+    );
+    insert acc;
 
-        Account insertedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u0.Id, insertedAcc.OwnerId);
+    Assert.areEqual(
+      rep.Id,
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId
+    );
+    Territory_Assignment_Log__c log = TerritoryTestFactory.logsFor(acc.Id)[0];
+    Assert.areEqual(pool.Id, log.Assignment_Pool__c);
+    Assert.isTrue(
+      log.Notes__c.contains('No territory rule matched'),
+      log.Notes__c
+    );
+  }
 
-        Test.startTest();
-        acc.BillingState = 'TX';
-        update acc;
-        Test.stopTest();
+  @IsTest
+  static void noConfigurationLeavesOwnerAndLogsWhy() {
+    Account acc = TerritoryTestFactory.account(
+      'Orphan',
+      TerritoryTestFactory.SMALL_BUSINESS,
+      'US',
+      'NY'
+    );
+    insert acc;
 
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u1.Id, updatedAcc.OwnerId, 'Owner should be reassigned to User 1 upon BillingState change');
+    Assert.areEqual(
+      UserInfo.getUserId(),
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId,
+      'Save must succeed with no rules configured'
+    );
+    Territory_Assignment_Log__c log = TerritoryTestFactory.logsFor(acc.Id)[0];
+    Assert.areEqual(
+      TerritoryAssignmentService.METHOD_UNASSIGNED,
+      log.Assignment_Method__c
+    );
+    Assert.isNull(log.Assigned_To__c);
+  }
+
+  @IsTest
+  static void addressChangeReassignsButUnrelatedEditsDoNot() {
+    List<User> reps = TerritoryTestFactory.createUsers(2);
+    insert new List<Territory_Rule__c>{
+      TerritoryTestFactory.userRule(
+        TerritoryTestFactory.COMMERCIAL,
+        'US',
+        'NY',
+        reps[0].Id,
+        10
+      ),
+      TerritoryTestFactory.userRule(
+        TerritoryTestFactory.COMMERCIAL,
+        'US',
+        'TX',
+        reps[1].Id,
+        20
+      )
+    };
+    Account acc = TerritoryTestFactory.account(
+      'Mover',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY'
+    );
+    insert acc;
+
+    Test.startTest();
+    update new Account(Id = acc.Id, Phone = '555-0100');
+    update new Account(Id = acc.Id, BillingState = 'TX');
+    Test.stopTest();
+
+    Assert.areEqual(
+      reps[1].Id,
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId
+    );
+    List<Territory_Assignment_Log__c> logs = TerritoryTestFactory.logsFor(
+      acc.Id
+    );
+    Assert.areEqual(
+      2,
+      logs.size(),
+      'One log for the insert, one for the move; none for the phone edit'
+    );
+    Assert.areEqual(reps[0].Id, logs[1].Previous_Owner__c);
+  }
+
+  @IsTest
+  static void lockedAccountsAreNeverRouted() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    insert TerritoryTestFactory.userRule(
+      TerritoryTestFactory.COMMERCIAL,
+      null,
+      null,
+      rep.Id,
+      10
+    );
+
+    Account acc = TerritoryTestFactory.account(
+      'Strategic',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY'
+    );
+    acc.Owner_Locked__c = true;
+    insert acc;
+    update new Account(Id = acc.Id, BillingState = 'CA');
+
+    Assert.areEqual(
+      UserInfo.getUserId(),
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId
+    );
+    Assert.areEqual(0, TerritoryTestFactory.logsFor(acc.Id).size());
+  }
+
+  @IsTest
+  static void bypassFlagSkipsRouting() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    insert TerritoryTestFactory.userRule(
+      TerritoryTestFactory.COMMERCIAL,
+      null,
+      null,
+      rep.Id,
+      10
+    );
+
+    TerritoryTriggerHandler.bypassed = true;
+    Account acc = TerritoryTestFactory.account(
+      'Loaded',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY'
+    );
+    insert acc;
+    TerritoryTriggerHandler.bypassed = false;
+
+    Assert.areEqual(
+      UserInfo.getUserId(),
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId
+    );
+  }
+
+  @IsTest
+  static void bypassPermissionSkipsRouting() {
+    User integrationUser = TerritoryTestFactory.createUsers(1)[0];
+    System.runAs(new User(Id = UserInfo.getUserId())) {
+      PermissionSet bypass = [
+        SELECT Id
+        FROM PermissionSet
+        WHERE Name = 'Territory_Assignment_Bypass'
+      ];
+      insert new PermissionSetAssignment(
+        AssigneeId = integrationUser.Id,
+        PermissionSetId = bypass.Id
+      );
     }
-
-    @isTest
-    static void testUpdateUnrelatedFieldNoChange() {
-        User u0 = [SELECT Id FROM User WHERE UserName = 'territorytriggeruser0@example.com.antigravity' LIMIT 1];
-
-        Account acc = new Account(
-            Name = 'Trigger No Change Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-        insert acc;
-
-        Account insertedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u0.Id, insertedAcc.OwnerId);
-
-        Test.startTest();
-        acc.Name = 'New Name';
-        update acc;
-        Test.stopTest();
-
-        List<Territory_Assignment_Log__c> logs = [SELECT Id FROM Territory_Assignment_Log__c WHERE Account__c = :acc.Id];
-        System.assertEquals(1, logs.size(), 'Only 1 log from insertion should exist, none from the name-only update');
+    System.runAs(integrationUser) {
+      Assert.isTrue(TerritoryTriggerHandler.isBypassed());
     }
+    Assert.isFalse(TerritoryTriggerHandler.isBypassed());
+  }
 
-    @isTest
-    static void testRecursiveBypass() {
-        TerritoryTriggerHandler.isFirstRun = false;
+  @IsTest
+  static void bulkInsertSpreadsEvenlyAndStaysWithinLimits() {
+    List<User> reps = TerritoryTestFactory.createUsers(4);
+    TerritoryTestFactory.createPool(
+      'Commercial default',
+      TerritoryTestFactory.COMMERCIAL,
+      true,
+      reps
+    );
 
-        Account acc = new Account(
-            Name = 'Recursive Bypass Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
-
-        Account insertedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        User currentUser = [SELECT Id FROM User WHERE Id = :UserInfo.getUserId()];
-        System.assertEquals(currentUser.Id, insertedAcc.OwnerId, 'Owner should not be changed when recursive bypass is active');
-        
-        TerritoryTriggerHandler.isFirstRun = true;
+    List<Account> accounts = new List<Account>();
+    for (Integer i = 0; i < 200; i++) {
+      accounts.add(
+        TerritoryTestFactory.account(
+          'Bulk ' + i,
+          TerritoryTestFactory.COMMERCIAL,
+          'DE',
+          null
+        )
+      );
     }
+    Test.startTest();
+    insert accounts;
+    Integer queriesUsed = Limits.getQueries();
+    Test.stopTest();
 
-    @isTest
-    static void testCustomPermissionBypass() {
-        Profile p = [SELECT Id FROM Profile WHERE Name = 'System Administrator' LIMIT 1];
-        User bypassUser = new User(
-            Alias = 'bypu',
-            Email = 'bypassuser@example.com',
-            EmailEncodingKey = 'UTF-8',
-            LastName = 'Bypass',
-            LanguageLocaleKey = 'en_US',
-            LocaleSidKey = 'en_US',
-            ProfileId = p.Id,
-            TimeZoneSidKey = 'America/Los_Angeles',
-            UserName = 'bypassuser@example.com.antigravity'
-        );
-        insert bypassUser;
-
-        PermissionSet ps = [SELECT Id FROM PermissionSet WHERE Name = 'Territory_Manager' LIMIT 1];
-        PermissionSetAssignment psa = new PermissionSetAssignment(
-            AssigneeId = bypassUser.Id,
-            PermissionSetId = ps.Id
-        );
-        insert psa;
-
-        System.runAs(bypassUser) {
-            Account acc = new Account(
-                Name = 'Bypassed Corp',
-                Account_Segment__c = 'Commercial',
-                BillingState = 'NY',
-                BillingCountry = 'US'
-            );
-
-            Test.startTest();
-            insert acc;
-            Test.stopTest();
-
-            Account insertedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-            System.assertEquals(bypassUser.Id, insertedAcc.OwnerId, 'Owner should remain the bypass user');
-            
-            List<Territory_Assignment_Log__c> logs = [SELECT Id FROM Territory_Assignment_Log__c WHERE Account__c = :acc.Id];
-            System.assertEquals(0, logs.size(), 'No logs should be created when bypassed');
-        }
+    for (AggregateResult row : [
+      SELECT OwnerId, COUNT(Id) total
+      FROM Account
+      WHERE Id IN :accounts
+      GROUP BY OwnerId
+    ]) {
+      Assert.areEqual(
+        50,
+        (Integer) row.get('total'),
+        'Each of 4 equal-weight reps should get 50'
+      );
     }
+    Assert.isTrue(
+      queriesUsed < 10,
+      'Routing 200 Accounts should use a handful of queries, used ' +
+      queriesUsed
+    );
+  }
 }

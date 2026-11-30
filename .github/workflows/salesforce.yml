@@ -1,0 +1,114 @@
+name: Salesforce CI/CD
+
+# Pull requests into main: lint, then a check-only deploy with tests (nothing changes in the org).
+# Push to main: lint, then a real deploy.
+# Manual run: deploy, optionally with the one-time v1 cleanup (phase 2).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "force-app/**"
+      - "manifest/**"
+      - "sfdx-project.json"
+      - "package*.json"
+      - ".github/workflows/salesforce.yml"
+  push:
+    branches: [main]
+    paths:
+      - "force-app/**"
+      - "manifest/**"
+      - "sfdx-project.json"
+      - "package*.json"
+      - ".github/workflows/salesforce.yml"
+  workflow_dispatch:
+    inputs:
+      cleanup_v1:
+        description: "Phase 2: also delete the v1 data model. Only after the migration script reports nothing left to migrate."
+        type: boolean
+        default: false
+
+concurrency:
+  group: salesforce-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SF_DISABLE_TELEMETRY: "true"
+  SF_AUTOUPDATE_DISABLE: "true"
+  APEX_TESTS: >-
+    AccountTerritoryTriggerTest
+    TerritoryAdminControllerTest
+    TerritoryAssignmentServiceTest
+    TerritoryPoolAllocatorTest
+    TerritoryRuleMatcherTest
+
+jobs:
+  quality:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prettier --check "force-app/**/*.{cls,trigger,js,html,css}"
+
+  org:
+    name: ${{ github.event_name == 'pull_request' && 'Validate against org' || 'Deploy to org' }}
+    needs: quality
+    runs-on: ubuntu-latest
+    environment: salesforce-dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Salesforce CLI
+        run: npm install --global @salesforce/cli
+
+      - name: Authenticate
+        env:
+          SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+        run: |
+          if [ -z "$SFDX_AUTH_URL" ]; then
+            echo "::error::Add the SFDX_AUTH_URL secret (see README > Deployment)."
+            exit 1
+          fi
+          echo "$SFDX_AUTH_URL" > ./authurl
+          sf org login sfdx-url --sfdx-url-file ./authurl --alias target --set-default
+          rm ./authurl
+
+      - name: Build deployment manifest
+        run: |
+          sf project generate manifest --source-dir force-app --output-dir manifest/generated --name package
+          if [ "${{ inputs.cleanup_v1 }}" = "true" ]; then
+            echo "DESTRUCTIVE=manifest/phase2-remove-v1-data/destructiveChanges.xml" >> "$GITHUB_ENV"
+            echo "::warning::Phase 2: the v1 data model will be deleted."
+          else
+            echo "DESTRUCTIVE=manifest/phase1-replace-v1-ui/destructiveChanges.xml" >> "$GITHUB_ENV"
+          fi
+
+      - name: Validate (check-only)
+        if: github.event_name == 'pull_request'
+        run: |
+          sf project deploy validate \
+            --manifest manifest/generated/package.xml \
+            --pre-destructive-changes manifest/legacy-org-triggers/destructiveChanges.xml \
+            --post-destructive-changes "$DESTRUCTIVE" \
+            --test-level RunSpecifiedTests --tests $APEX_TESTS \
+            --ignore-warnings --wait 60 --verbose
+
+      - name: Deploy
+        if: github.event_name != 'pull_request'
+        run: |
+          sf project deploy start \
+            --manifest manifest/generated/package.xml \
+            --pre-destructive-changes manifest/legacy-org-triggers/destructiveChanges.xml \
+            --post-destructive-changes "$DESTRUCTIVE" \
+            --test-level RunSpecifiedTests --tests $APEX_TESTS \
+            --ignore-warnings --wait 60 --verbose

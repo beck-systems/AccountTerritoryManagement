@@ -1,6 +1,7 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
-    <description>Bypasses Territory Management Account assignment trigger logic.</description>
+    <description
+  >Skips automatic territory assignment for the running user. For integration users and data loads only.</description>
     <isLicensed>false</isLicensed>
     <label>Territory Management Bypass</label>
 </CustomPermission>

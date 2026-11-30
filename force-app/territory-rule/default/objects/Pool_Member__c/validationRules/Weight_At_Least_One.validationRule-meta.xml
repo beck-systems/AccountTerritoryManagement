@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Weight_At_Least_One</fullName>
+    <active>true</active>
+    <errorConditionFormula
+  >OR(ISBLANK(Weight__c), Weight__c &lt; 1)</errorConditionFormula>
+    <errorDisplayField>Weight__c</errorDisplayField>
+    <errorMessage>Weight must be 1 or more.</errorMessage>
+</ValidationRule>

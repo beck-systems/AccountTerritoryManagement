@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Default_Requires_Segment</fullName>
+    <active>true</active>
+    <errorConditionFormula
+  >AND(Is_Default__c, ISBLANK(TEXT(Segment__c)))</errorConditionFormula>
+    <errorDisplayField>Segment__c</errorDisplayField>
+    <errorMessage>A default pool needs a segment.</errorMessage>
+</ValidationRule>

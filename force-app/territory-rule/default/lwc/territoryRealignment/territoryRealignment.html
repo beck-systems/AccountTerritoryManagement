@@ -1,0 +1,121 @@
+<template>
+  <div class="slds-p-around_medium">
+    <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_medium">
+      Rule and pool changes only affect Accounts that are created or edited
+      afterwards. Realignment re-routes existing Accounts: preview first, review
+      who moves, then apply. Owner-locked Accounts are never touched.
+    </p>
+
+    <lightning-layout vertical-align="end" multiple-rows>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="4"
+        padding="horizontal-small"
+      >
+        <lightning-combobox
+          label="Segment"
+          value={segment}
+          options={segmentFilterOptions}
+          onchange={handleSegment}
+          disabled={isBusy}
+        ></lightning-combobox>
+      </lightning-layout-item>
+      <lightning-layout-item
+        size="12"
+        medium-device-size="8"
+        padding="horizontal-small"
+      >
+        <lightning-button
+          label="Preview realignment"
+          icon-name="utility:preview"
+          onclick={handlePreview}
+          disabled={previewDisabled}
+        ></lightning-button>
+        <template lwc:if={canApply}>
+          <lightning-button
+            class="slds-m-left_small"
+            variant="destructive"
+            label={applyLabel}
+            icon-name="utility:change_owner"
+            onclick={handleApply}
+          ></lightning-button>
+        </template>
+      </lightning-layout-item>
+    </lightning-layout>
+
+    <template lwc:if={isBusy}>
+      <div class="slds-m-top_large">
+        <p class="slds-m-bottom_x-small">{progressLabel}</p>
+        <lightning-progress-bar
+          value={progressValue}
+          size="large"
+        ></lightning-progress-bar>
+      </div>
+    </template>
+
+    <template lwc:if={statusMessage}>
+      <div
+        class="slds-notify slds-notify_alert slds-alert_offline slds-m-top_medium"
+        role="status"
+      >
+        {statusMessage}
+      </div>
+    </template>
+
+    <template lwc:if={hasSummary}>
+      <div class="slds-grid slds-wrap slds-gutters_small slds-m-top_large">
+        <template for:each={tiles} for:item="tile">
+          <div
+            key={tile.key}
+            class="slds-col slds-size_1-of-2 slds-medium-size_1-of-4"
+          >
+            <div class="slds-box slds-box_small tile">
+              <p class="slds-text-heading_large">{tile.value}</p>
+              <p class="slds-text-body_small slds-text-color_weak">
+                {tile.label}
+              </p>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <template lwc:if={hasOwnerBars}>
+        <h3
+          class="slds-text-heading_small slds-m-top_large slds-m-bottom_x-small"
+        >
+          New owners
+        </h3>
+        <ul class="owner-bars">
+          <template for:each={ownerBars} for:item="bar">
+            <li key={bar.key} class="owner-bar">
+              <span class="owner-bar__name slds-truncate" title={bar.name}
+                >{bar.name}</span
+              >
+              <span class="owner-bar__track"
+                ><span class="owner-bar__fill" style={bar.style}></span
+              ></span>
+              <span class="owner-bar__value">{bar.accounts}</span>
+            </li>
+          </template>
+        </ul>
+      </template>
+
+      <template lwc:if={hasRows}>
+        <h3 class="slds-text-heading_small slds-m-top_large">Preview</h3>
+        <p
+          class="slds-text-body_small slds-text-color_weak slds-m-bottom_x-small"
+        >
+          {rowsCaption}
+        </p>
+        <div class="preview-table">
+          <lightning-datatable
+            key-field="id"
+            data={rows}
+            columns={rowColumns}
+            hide-checkbox-column
+          ></lightning-datatable>
+        </div>
+      </template>
+    </template>
+  </div>
+</template>

@@ -1,0 +1,78 @@
+<template>
+  <article class="slds-card console">
+    <div class="slds-page-header slds-page-header_joined">
+      <div class="slds-page-header__row">
+        <div class="slds-page-header__col-title">
+          <div class="slds-media">
+            <div class="slds-media__figure">
+              <lightning-icon
+                icon-name="custom:custom78"
+                alternative-text="Territory Management"
+                size="medium"
+              ></lightning-icon>
+            </div>
+            <div class="slds-media__body">
+              <h1 class="slds-page-header__title slds-truncate">
+                Territory Management
+              </h1>
+              <p class="slds-text-body_small slds-text-color_weak">
+                Route new and changed Accounts to the right owner: rules first,
+                then weighted round robin pools.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <lightning-tabset variant="scoped" active-tab-value={activeTab}>
+      <lightning-tab
+        label="Rules"
+        value="rules"
+        icon-name="utility:rules"
+        onactive={handleTabActive}
+      >
+        <c-territory-rules
+          segment-options={segmentOptions}
+          onnavigate={handleNavigate}
+        ></c-territory-rules>
+      </lightning-tab>
+      <lightning-tab
+        label="Pools"
+        value="pools"
+        icon-name="utility:groups"
+        onactive={handleTabActive}
+      >
+        <c-territory-pools segment-options={segmentOptions}></c-territory-pools>
+      </lightning-tab>
+      <lightning-tab
+        label="Simulator"
+        value="simulator"
+        icon-name="utility:preview"
+        onactive={handleTabActive}
+      >
+        <c-territory-simulator
+          segment-options={segmentOptions}
+        ></c-territory-simulator>
+      </lightning-tab>
+      <lightning-tab
+        label="Realignment"
+        value="realignment"
+        icon-name="utility:refresh"
+        onactive={handleTabActive}
+      >
+        <c-territory-realignment
+          segment-options={segmentOptions}
+        ></c-territory-realignment>
+      </lightning-tab>
+      <lightning-tab
+        label="Reassign &amp; History"
+        value="reassign"
+        icon-name="utility:change_owner"
+        onactive={handleTabActive}
+      >
+        <c-territory-reassign></c-territory-reassign>
+      </lightning-tab>
+    </lightning-tabset>
+  </article>
+</template>

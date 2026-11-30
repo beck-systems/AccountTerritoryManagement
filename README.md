@@ -1,188 +1,303 @@
-# Account Territory Management — Salesforce DX
+# Account Territory Management for Salesforce
 
-Automatically assigns Account owners based on configurable geographic territory rules, with a round-robin fallback for accounts that don't match any rule. Includes a Lightning Web Component admin UI for managing rules, round-robin rotations, and manual overrides — all with a full audit log.
+Routes every new or re-addressed Account to the right owner, automatically and explainably.
+Admins define **territory rules** (segment + country / state / postal code). When no rule
+matches, Accounts go to a team **pool** using weighted round robin. A Lightning console lets
+admins manage rules and pools, **simulate** routing, **realign** existing Accounts with a
+preview-then-apply workflow, and see the full **audit history** of every ownership change.
 
-![Territory Management Console](images/territory-management-console.png)
+Built on the Salesforce platform with Apex, Lightning Web Components, Custom Metadata and a
+GitHub Actions deployment pipeline.
 
 ---
 
-## Project Structure
+## The business problem
 
+Sales operations teams usually face the same handful of routing problems:
+
+| Problem                                                               | How this project handles it                                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| "New York Accounts go to Dana, Texas to the Central team."            | **Territory rules** by segment, country, state, postal prefix or postal range, evaluated in priority order. |
+| "Everything else should be shared fairly across the team."            | **Weighted round robin pools.** A rep with weight 2 receives twice as many Accounts as weight 1.            |
+| "Priya is on leave" / "Sam already has 300 Accounts."                 | Pause a rep, or set a **capacity cap**. Deactivated users are skipped automatically.                        |
+| "Reps type 'N.Y.', integrations send 'New York', the rule says 'NY'." | **Location aliases** (Custom Metadata) normalize countries and states before comparing.                     |
+| "Why did this Account go to the wrong person?"                        | The **simulator** shows every rule checked and the exact reason each one did or did not match.              |
+| "We redrew territories. Who moves?"                                   | **Realignment** previews every move, then applies exactly what was reviewed.                                |
+| "Don't touch our strategic Accounts."                                 | **Owner lock.** Rules and realignments skip locked Accounts.                                                |
+| "Contacts and open deals should follow the Account."                  | **Ownership cascade** moves Contacts and open Opportunities held by the previous owner (configurable).      |
+| "Who changed this owner, and when?"                                   | An **append-only assignment log**. Edits are blocked; deletes need a dedicated permission.                  |
+
+### Why not Enterprise Territory Management?
+
+Salesforce's Enterprise Territory Management (ETM) is the right tool for **territory-based
+sharing, hierarchies and forecasting**. It assigns Accounts _to territories_ and grants access
+through them. It does not set the Account **Owner**, it has no round robin or capacity
+balancing, and it does not explain why an Account landed where it did.
+
+Many orgs, especially those with a single-owner model, need ownership routing instead. This
+project is that routing layer, and it can run alongside ETM.
+
+---
+
+## How routing works
+
+```mermaid
+flowchart TD
+    A[Account inserted, or segment / address changed] --> B{Owner locked or<br/>segment blank?}
+    B -- yes --> Z[Leave owner as is]
+    B -- no --> C[Normalize country, state, postal code<br/>via Location Alias metadata]
+    C --> D{First active rule that matches,<br/>lowest priority number first}
+    D -- rule assigns a user --> U[Owner = that user]
+    D -- rule assigns a pool --> P[Weighted round robin<br/>in that pool]
+    D -- no rule matched --> DP[Segment's default pool]
+    P -- nobody eligible --> DP
+    DP -- someone eligible --> R[Owner = next rep in rotation]
+    DP -- nobody eligible / no default pool --> N[Owner unchanged,<br/>logged as Unassigned with the reason]
+    U --> L[Audit log + move Contacts and open Opportunities]
+    R --> L
 ```
-force-app/
-├── territory-rule/          # Territory Rule engine, LWC, objects
+
+**Weighted round robin.** Each pool member has a _load_ = assignments received ÷ weight. The
+next Account goes to the eligible member with the lowest load. Ties go to whoever has waited
+longest. Rotation state lives on each member record, so adding, pausing or removing one rep
+never reshuffles the others. A rep who joins later starts level with the team, so they don't
+get a burst of Accounts while "catching up".
+
+**Eligible** means the member is active, the Salesforce user is active, and (if a cap is set)
+the user owns fewer Accounts than the cap.
+
+---
+
+## The console
+
+The **Territory Management** tab has five areas.
+
+| Tab                    | What admins do there                                                                                                                                                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rules**              | Create, edit, activate and delete rules with standard record forms, so validation rules and field security apply. Search and filter by segment. The tab flags rules that are skipped (inactive user or pool) and rules that **can never fire** because an earlier rule already catches everything they would. |
+| **Pools**              | One card per pool showing each rep's status (_Receiving_, _Paused_, _User inactive_, _At capacity_), weight, share of new Accounts, owned vs cap, and last assignment. Warns about segments with no default pool, pools nobody can receive from, and pools nothing routes to.                                 |
+| **Simulator**          | Pick a real Account or type a hypothetical address. See the predicted owner, the route (rule → pool → rep), the normalized address, and a line-by-line trace of every rule checked. Uses the same engine as the trigger and saves nothing.                                                                    |
+| **Realignment**        | After changing territories: **Preview** runs a batch job that records who _would_ move, with totals per new owner. **Apply** moves exactly those Accounts and skips any that were edited, locked or reassigned since the preview.                                                                             |
+| **Reassign & History** | Look up an Account, see how it got its owner, reassign it (with optional owner lock), and read its full assignment history.                                                                                                                                                                                   |
+
+> _`images/territory-management-console.png` shows the v1 console. Replace it with v2 screenshots after deploying._
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Trigger path
+        T[AccountTerritoryTrigger] --> H[TerritoryTriggerHandler]
+    end
+    subgraph Engine
+        S[TerritoryAssignmentService]
+        M[TerritoryRuleMatcher]
+        N[TerritoryLocationNormalizer]
+        PA[TerritoryPoolAllocator]
+        SEL[TerritorySelector]
+        CAS[TerritoryOwnershipCascade]
+    end
+    subgraph Console
+        LWC[territoryConsole + 5 tab components] --> C[TerritoryAdminController]
+        LWC -. LDS record forms .-> DB[(Rules, Pools, Members)]
+    end
+    subgraph Realignment
+        PB[TerritoryRealignmentPreviewBatch]
+        AB[TerritoryRealignmentApplyBatch]
+    end
+    H --> S
+    C --> S
+    PB --> S
+    AB --> S
+    S --> M --> N
+    S --> PA
+    S --> SEL
+    PA --> SEL
+    S --> CAS
 ```
 
----
+| Class                                             | Responsibility                                                                                                                   |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `TerritoryTriggerHandler`                         | Before save: decides owners and sets `OwnerId` on the records being saved. After save: writes logs and starts the cascade.       |
+| `TerritoryAssignmentService`                      | Applies the precedence (rule user → rule pool → default pool → unassigned), manual reassignment, and the realignment apply step. |
+| `TerritoryRuleMatcher`                            | Pure logic (no SOQL or DML): first matching rule, plus a plain-English trace for the simulator.                                  |
+| `TerritoryLocationNormalizer`                     | Cleans and aliases country, state and postal values using `Location_Alias__mdt`.                                                 |
+| `TerritoryPoolAllocator`                          | Weighted round robin with capacity limits and row locking. Seeds new members fairly.                                             |
+| `TerritorySelector`                               | All configuration queries for the engine.                                                                                        |
+| `TerritoryOwnershipCascade`                       | Queueable that moves Contacts and open Opportunities still held by the previous owner.                                           |
+| `TerritoryRealignmentPreviewBatch` / `ApplyBatch` | The two realignment steps.                                                                                                       |
+| `TerritoryAdminController`                        | Read endpoints and actions for the console.                                                                                      |
 
-## How It Works
+### Data model
 
-### Assignment Logic
-
-When an Account is **inserted** or **updated** (segment, billing/shipping address changes), the trigger fires the assignment engine:
-
-1. **Rule Match** — All active `Territory_Rule__c` records are evaluated in `Priority__c` order (ascending). A rule matches when the Account's `Account_Segment__c` equals the rule's `Business_Line__c` **and** the billing or shipping address (controlled by `Address_Type__c`) matches the rule's `Country__c` and `State__c`. Blank rule fields act as wildcards.
-
-2. **Round Robin Fallback** — If no geographic rule matches, the engine looks up the `Round_Robin_State__c` record for the account's business line and cycles through the configured user list, advancing the index on each assignment.
-
-3. **Audit Log** — Every assignment attempt (matched or not, successful or failed) writes a `Territory_Assignment_Log__c` record with the method used, the matched rule name, and a human-readable notes field.
-
-4. **Bypass** — Any user holding the `Territory_Management_Bypass` custom permission skips trigger processing entirely.
-
----
-
-## Metadata Components
-
-### Custom Objects
-
-| Object | Purpose |
-|--------|---------|
-| `Territory_Rule__c` | Stores geographic assignment rules — one record per territory/business-line combination |
-| `Round_Robin_State__c` | Tracks the current rotation index and user list for each business line |
-| `Territory_Assignment_Log__c` | Immutable audit trail of every assignment event |
-
-### `Territory_Rule__c` Fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `Business_Line__c` | Picklist | Must match `Account.Account_Segment__c` |
-| `Country__c` | Text | Country to match (blank = any country) |
-| `State__c` | Text | State/province to match (blank = any state) |
-| `Address_Type__c` | Picklist | `Billing`, `Shipping`, or `Either` |
-| `Assigned_User_Id__c` | Text | Salesforce User ID to assign as owner |
-| `Assigned_User_Name__c` | Text | Auto-populated from the User record on save |
-| `Priority__c` | Number | Lower number = evaluated first |
-| `Is_Active__c` | Checkbox | Inactive rules are skipped entirely |
-
-### `Round_Robin_State__c` Fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `Business_Line__c` | Text | Matches `Account.Account_Segment__c` |
-| `User_Ids__c` | Long Text | Newline-separated list of Salesforce User IDs |
-| `Last_Index__c` | Number | Index of the last assigned user; resets to `-1` when user list changes |
-
-### `Territory_Assignment_Log__c` Fields
-
-| Field | Description |
-|-------|-------------|
-| `Account__c` | Lookup to the assigned Account |
-| `Assigned_To__c` | Lookup to the User who was assigned |
-| `Assignment_Method__c` | `Rule Match`, `Round Robin`, or `Manual` |
-| `Matched_Rule__c` | Name of the matched `Territory_Rule__c` (if applicable) |
-| `Business_Line__c` | Business line at time of assignment |
-| `Triggered_By__c` | `Insert`, `Update`, or `Manual` |
-| `Notes__c` | Human-readable explanation of what happened |
-
-### Account Custom Fields
-
-| Field | Description |
-|-------|-------------|
-| `Account_Segment__c` | Picklist — determines which business line rules and round-robin pool apply |
-| `ARR_Bookings__c` | Currency — Annual Recurring Revenue / bookings tracking |
+| Object                                 | Purpose                                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Territory_Rule__c`                    | Segment + Country / State / Postal start–end + Address type (Billing, Shipping, Either) → **Assigned User** _or_ **Assignment Pool**. Priority sets the order.                  |
+| `Assignment_Pool__c`                   | A team for a segment. **Default for Segment** catches Accounts that match no rule.                                                                                              |
+| `Pool_Member__c`                       | A rep in a pool: weight, optional max Accounts, active flag, rotation counters.                                                                                                 |
+| `Territory_Assignment_Log__c`          | Append-only audit trail: previous owner, new owner, method, rule, pool, source (Insert, Update, Manual, Realignment Preview, Realignment) and reason.                           |
+| `Account` fields                       | `Segment__c`, `Owner_Locked__c`, `Matched_Territory_Rule__c` (for reporting "Accounts by rule").                                                                                |
+| `Territory_Segment` (Global Value Set) | One list of segments shared by Accounts, rules and pools.                                                                                                                       |
+| `Location_Alias__mdt`                  | Alias → canonical code, for example "United States of America" → US and "Ontario" → ON. Ships with US states, Canadian provinces and common country names. Admins can add more. |
+| `Territory_Setting__mdt`               | Org switches: cascade Contacts, cascade open Opportunities.                                                                                                                     |
 
 ---
 
-## Apex Classes
+## Design decisions and trade-offs
 
-### `TerritoryAssignmentService`
-Core assignment engine. Called by the trigger handler and by the manual reassignment flow.
+**Owner set in the _before_ trigger.** v1 updated Accounts again from an _after_ trigger, which
+cost an extra DML statement and needed a static recursion flag. Setting `OwnerId` before save
+removes both. Logs are written after save, when Ids exist.
 
-- **`assign(List<Account> accounts, String triggerType)`** — Bulk-safe entry point. Evaluates rules and round-robin state for each account, then performs DML in a single pass.
-- **`manualAssign(Id accountId, Id userId)`** — `@AuraEnabled` method for explicit owner overrides from the UI.
+**Re-fire guard by field fingerprint, not a "first run" flag.** Workflow and flow re-fires must
+not advance the rotation twice. A real second change in the same transaction (an integration
+that inserts and then updates the address) must still route. The handler remembers the routing
+field values each Account was routed with, and skips only when they are identical.
 
-### `TerritoryRuleController`
-`@AuraEnabled` controller backing the `territoryRuleManager` LWC.
+**Rules are records, not Custom Metadata.** Territory owners change often, and sales ops should
+change them in the app without a deployment. Records also give field history and reports.
+Custom Metadata is used where values are configuration that rarely changes and should move
+between environments (aliases, settings).
 
-| Method | Description |
-|--------|-------------|
-| `getRules(businessLine, activeOnly)` | Returns filtered, priority-sorted `Territory_Rule__c` records |
-| `saveRule(rule)` | Upserts a rule; auto-resolves `Assigned_User_Name__c` from the User record |
-| `deleteRule(ruleId)` | Deletes a single rule by ID |
-| `getRoundRobinStates()` | Returns all `Round_Robin_State__c` records |
-| `saveRoundRobinState(state)` | Upserts a round-robin state; resets `Last_Index__c` to `-1` if the user list changes |
-| `manualAssign(accountId, userId)` | Delegates to `TerritoryAssignmentService.manualAssign()` |
-| `getAssignmentLog(accountId)` | Returns the 20 most recent log records for an account |
-| `searchAccounts(searchKey)` | LIKE-based account search (up to 10 results) |
-| `getUsersForBusinessLine(businessLine)` | Returns active users in a business line's round-robin pool |
-| `getActiveUsers()` | Returns all active users (up to 200), sorted by name |
+**Concurrency.** Pool member rows are locked with `SELECT … FOR UPDATE` while a pick is made.
+Two Accounts saved at the same moment therefore cannot both go to the same "next" rep. v1 read
+its rotation without a lock and silently ignored failed updates.
 
-### `TerritoryTriggerHandler`
-Thin handler class between the trigger and the service.
+**Engine runs without sharing; the console runs in user mode.** Routing must work when an
+ordinary rep saves an Account, even though reps can't read the rule tables. Everything an admin
+_reads_ in the console uses `WITH USER_MODE`. Everything they _edit_ goes through Lightning Data
+Service record forms. Owner changes check `UserRecordAccess.HasTransferAccess`.
 
-- Filters inserted accounts to only those with a populated `Account_Segment__c`.
-- On update, fires only when `Account_Segment__c`, `BillingState`, `BillingCountry`, `ShippingState`, or `ShippingCountry` has changed — avoids unnecessary processing.
-- Uses a static `isFirstRun` flag to prevent recursive trigger execution.
-- Checks `Territory_Management_Bypass` custom permission via `FeatureManagement.checkPermission()` before doing any work.
+**Preview, then apply exactly what was previewed.** A realignment can move thousands of
+Accounts. Recomputing at apply time would give different round robin results than the person
+approved. Apply re-checks each row and skips any Account that changed after the preview.
 
-### `AccountTerritoryTrigger`
-Single `after insert, after update` trigger on Account. Delegates directly to `TerritoryTriggerHandler`.
+**Failures never block a save.** A misconfigured rule (inactive user, empty pool) is skipped
+and logged with the reason. The rep's Account save always succeeds.
 
----
+**Known trade-offs.**
 
-## LWC: `territoryRuleManager`
-
-An admin UI surfaced as a Lightning App Page (also available on Record and Home pages).
-
-**Capabilities:**
-- View, create, edit, and delete `Territory_Rule__c` records filtered by business line and active status
-- Manage `Round_Robin_State__c` user pools per business line
-- Manually reassign an Account's owner and log the action
-- View the assignment history log for any account
-
-**Targets:** `lightning__AppPage`, `lightning__RecordPage`, `lightning__HomePage`
+- Capacity caps count owned Accounts with an aggregate query. That is accurate, but it counts
+  toward query-row limits in very large orgs. A maintained counter field is the next step at
+  scale.
+- Rules are evaluated in memory per transaction. That suits hundreds of rules. Many thousands
+  would call for indexing rules by country first.
+- Postal ranges compare the leading characters of the code, so a range needs a start and end
+  of equal length (enforced by a validation rule).
 
 ---
 
-## Permission Set: `Territory_Manager`
+## Security and permissions
 
-Grants the access needed to use the Territory Rule Manager UI.
+| Permission set                  | For                           | Grants                                                                                                                                                |
+| ------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Territory Manager**           | Sales ops / admins            | The console, full edit access to rules and pools, read access to the log, and the Account routing fields.                                             |
+| **Territory Assignment Bypass** | Integration users, data loads | Account saves by this user skip routing. (In v1, the manager permission set also granted bypass, so territory managers' own saves were never routed.) |
+| **Territory Log Administrator** | Data retention clean-up       | Deleting assignment log records.                                                                                                                      |
 
-| Access | Detail |
-|--------|--------|
-| Apex Classes | `TerritoryRuleController`, `TerritoryAssignmentService` |
-| `Territory_Rule__c` | Create, Read, Edit, Delete |
-| `Round_Robin_State__c` | Create, Read, Edit, Delete |
-| `Territory_Assignment_Log__c` | Read only |
-| `Account.Account_Segment__c` | Read/Edit |
-| All `Territory_Rule__c` fields | Read/Edit |
-| All `Round_Robin_State__c` fields | Read/Edit |
-| All `Territory_Assignment_Log__c` fields | Read only |
-| Tab | `Territory_Management` (Available) |
-| Custom Permission | `Territory_Management_Bypass` (included so admins can also bypass if needed) |
-| User Permission | `ApiEnabled` |
+Rules, pools and logs are **Public Read Only**. Logs can't be edited by anyone (validation rule)
+and can be deleted only with the purge permission (trigger).
 
 ---
 
 ## Deployment
 
+### Continuous deployment with GitHub Actions
+
+`.github/workflows/salesforce.yml` runs:
+
+| Event                                                    | What happens                                                                                                     |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Pull request into `main`                                 | Lint and format checks, then a **check-only** deploy to the org with the Apex tests. Nothing in the org changes. |
+| Push / merge to `main`                                   | Lint, then a real deploy with the Apex tests.                                                                    |
+| Manual run (_Actions → Salesforce CI/CD → Run workflow_) | Deploy. Tick **cleanup_v1** once, after the data migration, to delete the v1 data model.                         |
+
+**One-time setup:**
+
+1. Log in to the org with the Salesforce CLI and print its auth URL:
+   ```bash
+   sf org login web --alias territory-dev
+   ```
+   ```bash
+   sf org display --target-org territory-dev --verbose --json
+   ```
+   Copy the `sfdxAuthUrl` value (it starts with `force://`).
+2. In GitHub go to _Settings → Secrets and variables → Actions → New repository secret_. Name
+   it `SFDX_AUTH_URL` and paste the value.
+3. Optional: under _Settings → Environments → salesforce-dev_, add required reviewers so every
+   deploy waits for approval.
+
+### Manual deploy
+
 ```bash
-# Deploy Territory Rule package only
-sf project deploy start --source-dir force-app/territory-rule
+sf project deploy start --source-dir force-app --target-org territory-dev --test-level RunLocalTests
+```
 
-# Deploy both packages
-sf project deploy start
+Then assign **Territory Manager** to yourself and open the **Territory Management** tab.
 
-# Run all territory tests
-sf apex run test --test-level RunLocalTests --wait 10
+---
+
+## Upgrading an org from v1
+
+v1 stored users as text IDs, kept the rotation as a newline-separated list on
+`Round_Robin_State__c`, and hardcoded segments in four places. The upgrade migrates the data
+before anything is deleted:
+
+1. **Deploy v2** (merge to `main`). The new objects and fields are added next to the old ones.
+   The old console and controller are removed (`manifest/phase1-replace-v1-ui`), along with
+   three legacy triggers already in the org (`DedupeReminder`, `dupeCase`,
+   `comparableOpportunity`) that broke Account and Opportunity inserts.
+   No data is deleted.
+2. **Migrate data.** Re-run this until it reports `Accounts left: 0`:
+   ```bash
+   sf apex run --file scripts/migration/migrate-v1-data.apex --target-org territory-dev
+   ```
+   It copies rule segments and users, turns each round-robin rotation into a default pool (the
+   rotation continues where it left off), and copies `Account_Segment__c` to `Segment__c`.
+   Routing is bypassed while it runs, so no owners change. Rules it can't migrate (for example,
+   a rule pointing at a user that no longer exists) are listed for you to fix in the console.
+3. **Clean up v1.** Run the workflow manually with **cleanup_v1** ticked. This deletes
+   `Round_Robin_State__c`, `Account.Account_Segment__c` and the old rule fields
+   (`manifest/phase2-remove-v1-data`). First remove any Flows, reports or formulas that still
+   reference `Account_Segment__c`.
+
+---
+
+## Tests
+
+Five Apex test classes cover the engine end to end. Each runs as part of every validation and
+deploy.
+
+| Test class                       | Covers                                                                                                                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AccountTerritoryTriggerTest`    | Rule match, rule → pool, default pool fallback, unassigned logging, address change vs unrelated edit, owner lock, both bypass paths, and 200-record bulk insert (even spread, query budget). |
+| `TerritoryRuleMatcherTest`       | Alias normalization, priority order, billing-only rules, postal prefix and range, inactive assignee.                                                                                         |
+| `TerritoryPoolAllocatorTest`     | Weight shares (2:1 gives exactly 20/10 over 30 picks), inactive users, capacity, counter persistence, fair seeding of new reps.                                                              |
+| `TerritoryAssignmentServiceTest` | Manual reassign with lock and cascade, cascade settings, inactive target, realignment preview → apply with stale-row skipping, pool crediting, append-only logs.                             |
+| `TerritoryAdminControllerTest`   | Every console endpoint, run as a user holding only the Territory Manager permission set (which also proves that permission set is complete).                                                 |
+
+Run locally:
+
+```bash
+sf apex run test --class-names AccountTerritoryTriggerTest TerritoryRuleMatcherTest TerritoryPoolAllocatorTest TerritoryAssignmentServiceTest TerritoryAdminControllerTest --target-org territory-dev --result-format human --code-coverage
 ```
 
 ---
 
-## Test Coverage
+## Project layout
 
-| Class | Coverage |
-|-------|----------|
-| `TerritoryRuleControllerTest` | `TerritoryRuleController` — all `@AuraEnabled` methods including error paths |
-| `TerritoryAssignmentServiceTest` | `TerritoryAssignmentService` — rule match, round-robin, manual assign, edge cases |
-| `AccountTerritoryTriggerTest` | End-to-end trigger → handler → service flow |
-
----
-
-## Known Behaviors & Notes
-
-- **Bulk safe** — The assignment service processes all accounts in a single SOQL + DML pass; no per-record queries.
-- **Round-robin index resets** — Changing the `User_Ids__c` list on a `Round_Robin_State__c` record resets `Last_Index__c` to `-1` so the rotation starts fresh from the first user.
-- **No assignment if no segment** — Accounts with a blank `Account_Segment__c` are silently skipped by both the trigger handler and the assignment service.
-- **Owner unchanged if already correct** — The service only adds an account to the update list if `OwnerId` is actually changing, avoiding unnecessary DML.
-- **Bypass permission** — Assign `Territory_Management_Bypass` to integration users or admins who manage account records but should not trigger reassignment.
+```
+force-app/territory-rule/default/
+├── classes/            Apex engine, controller, batches and tests
+├── triggers/           Account routing, pool member seeding, log delete guard
+├── lwc/                territoryConsole + Rules, Pools, Simulator, Realignment, Reassign tabs
+├── objects/            Rules, pools, members, log, Account fields, Custom Metadata types
+├── customMetadata/     Location aliases and default settings
+├── globalValueSets/    Territory_Segment
+└── permissionsets/     Territory Manager, Assignment Bypass, Log Administrator
+manifest/               Destructive changes for the v1 → v2 upgrade
+scripts/migration/      v1 → v2 data migration
+.github/workflows/      Validate on PR, deploy on main
+```

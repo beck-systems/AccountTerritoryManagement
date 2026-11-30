@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Log_Is_Read_Only</fullName>
+    <active>true</active>
+    <description
+  >Makes the audit log append-only. Deletes are blocked separately by TerritoryAssignmentLogTrigger.</description>
+    <errorConditionFormula>NOT(ISNEW())</errorConditionFormula>
+    <errorMessage
+  >Territory assignment logs are an audit trail and cannot be edited.</errorMessage>
+</ValidationRule>
