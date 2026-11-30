@@ -65,6 +65,19 @@ public without sharing class TerritoryAssignmentService {
     List<Account> accounts,
     TerritoryPoolAllocator allocator
   ) {
+    return decide(accounts, allocator, false);
+  }
+
+  /**
+   * @param keepEligibleOwners true for realignment: when an Account routes to a pool and its
+   *   current owner is an eligible member of that pool, it stays with them instead of being
+   *   rotated to someone else. Rules that name a specific user always win.
+   */
+  public static List<Decision> decide(
+    List<Account> accounts,
+    TerritoryPoolAllocator allocator,
+    Boolean keepEligibleOwners
+  ) {
     List<Decision> decisions = new List<Decision>();
     if (accounts == null || accounts.isEmpty()) {
       return decisions;
@@ -103,7 +116,12 @@ public without sharing class TerritoryAssignmentService {
     }
     for (Decision d : decisions) {
       if (d.method == null) {
-        assignFromPools(d, defaultPools.get(d.account.Segment__c), allocator);
+        assignFromPools(
+          d,
+          defaultPools.get(d.account.Segment__c),
+          allocator,
+          keepEligibleOwners == true
+        );
       }
     }
     return decisions;
@@ -112,13 +130,30 @@ public without sharing class TerritoryAssignmentService {
   private static void assignFromPools(
     Decision d,
     Assignment_Pool__c defaultPool,
-    TerritoryPoolAllocator allocator
+    TerritoryPoolAllocator allocator,
+    Boolean keepEligibleOwners
   ) {
     List<String> notes = new List<String>();
     if (d.rule != null) {
       String poolName = d.rule.Assignment_Pool__r != null
         ? d.rule.Assignment_Pool__r.Name
         : 'pool';
+      if (
+        keepEligibleOwners &&
+        allocator.isEligibleMember(d.rule.Assignment_Pool__c, d.account.OwnerId)
+      ) {
+        d.resolve(
+          d.account.OwnerId,
+          METHOD_ROUND_ROBIN,
+          d.rule.Assignment_Pool__c,
+          'Matched ' +
+            describe(d.rule) +
+            '; current owner is already a member of pool ' +
+            poolName +
+            '.'
+        );
+        return;
+      }
       Pool_Member__c member = allocator.next(d.rule.Assignment_Pool__c);
       if (member != null) {
         d.resolve(
@@ -151,6 +186,22 @@ public without sharing class TerritoryAssignmentService {
       d.rule != null &&
       defaultPool.Id == d.rule.Assignment_Pool__c;
     if (defaultPool != null && !defaultAlreadyTried) {
+      if (
+        keepEligibleOwners &&
+        allocator.isEligibleMember(defaultPool.Id, d.account.OwnerId)
+      ) {
+        notes.add(
+          'current owner is already a member of default pool ' +
+          defaultPool.Name
+        );
+        d.resolve(
+          d.account.OwnerId,
+          METHOD_ROUND_ROBIN,
+          defaultPool.Id,
+          String.join(notes, '; ') + '.'
+        );
+        return;
+      }
       Pool_Member__c member = allocator.next(defaultPool.Id);
       if (member != null) {
         notes.add(
