@@ -98,6 +98,7 @@ jobs:
         run: |
           sf project deploy validate \
             --manifest manifest/generated/package.xml \
+            --pre-destructive-changes manifest/legacy-org-triggers/destructiveChanges.xml \
             --post-destructive-changes "$DESTRUCTIVE" \
             --test-level RunSpecifiedTests --tests $APEX_TESTS \
             --ignore-warnings --wait 60 --verbose
@@ -107,6 +108,7 @@ jobs:
         run: |
           sf project deploy start \
             --manifest manifest/generated/package.xml \
+            --pre-destructive-changes manifest/legacy-org-triggers/destructiveChanges.xml \
             --post-destructive-changes "$DESTRUCTIVE" \
             --test-level RunSpecifiedTests --tests $APEX_TESTS \
             --ignore-warnings --wait 60 --verbose

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+    Pre-destructive changes, applied on every validate and deploy (safe to repeat).
+    Removes two legacy Account triggers that predate this project:
+      DedupeReminder - created a Case owned by an inactive user, so every Account insert failed
+      dupeCase       - ran DML inside a loop and hit the 150-statement limit on bulk inserts
+    Deleted BEFORE the deploy so they cannot fire during the Apex test run.
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>DedupeReminder</members>
+        <members>dupeCase</members>
+        <name>ApexTrigger</name>
+    </types>
+    <version>62.0</version>
+</Package>
