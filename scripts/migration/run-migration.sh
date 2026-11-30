@@ -34,7 +34,9 @@ for pass in $(seq 1 "$MAX_PASSES"); do
   fi
 
   # Debug lines look like: 12:00:00.1 (123)|USER_DEBUG|[150]|ERROR|MIGRATION Accounts left: 0
-  report="$(jq -r '.result.logs // ""' <<<"$json" | grep -o 'MIGRATION .*' | sed 's/^MIGRATION //' || true)"
+  # Only read USER_DEBUG lines: the log also echoes the script source (EXECUTION/STATEMENT
+  # lines), which contains the literal text 'MIGRATION ' + line); and would end up in the report.
+  report="$(jq -r '.result.logs // ""' <<<"$json" | grep '|USER_DEBUG|' | grep -o 'MIGRATION .*' | sed 's/^MIGRATION //' || true)"
   echo "$report"
   echo "::endgroup::"
   printf '\n**Pass %s**\n\n%s\n' "$pass" "$(sed 's/^/- /' <<<"$report")" >> "$SUMMARY"

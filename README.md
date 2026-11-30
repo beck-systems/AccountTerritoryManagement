@@ -237,6 +237,22 @@ sf project deploy start --source-dir force-app --target-org territory-dev --test
 
 Then assign **Territory Manager** to yourself and open the **Territory Management** tab.
 
+### Demo data
+
+Two anonymous Apex scripts build a working demo in a fresh org. Both are safe to re-run.
+
+```bash
+sf apex run --file scripts/apex/seed-demo-users.apex --target-org territory-dev
+sf apex run --file scripts/apex/seed-demo-data.apex --target-org territory-dev
+```
+
+The first script creates four demo reps without sending welcome emails. Users are setup
+objects, so they need their own transaction. The second script creates a default pool for each
+segment plus a Texas team pool, adds five rules (New York → a rep, Texas → a pool, a Southern
+California postal range, a Boston postal prefix, and Canada) and inserts 50 Accounts. The real
+trigger routes the Accounts as they are inserted. The spellings vary on purpose ("USA",
+"United States", "Texas", "Ontario") to show alias normalization.
+
 ---
 
 ## Upgrading an org from v1
