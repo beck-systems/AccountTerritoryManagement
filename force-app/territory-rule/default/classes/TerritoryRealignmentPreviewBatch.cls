@@ -1,7 +1,9 @@
 /**
  * Step 1 of a realignment: re-evaluates every unlocked Account (optionally one segment) against
  * today's rules and writes a preview log row for each Account that WOULD change owner or could
- * not be placed. No Account is modified and no pool counter is saved.
+ * not be placed. No Account is modified and no pool counter is saved. Accounts whose current
+ * owner is an eligible member of the pool they route to stay put, so pool Accounts are not
+ * reshuffled just because the rotation has moved on.
  *
  * Database.Stateful keeps one allocator across chunks, so the preview spreads pool Accounts
  * across reps exactly as the apply step will.
@@ -40,7 +42,8 @@ public without sharing class TerritoryRealignmentPreviewBatch implements Databas
     for (
       TerritoryAssignmentService.Decision d : TerritoryAssignmentService.decide(
         scope,
-        allocator
+        allocator,
+        true
       )
     ) {
       if (!d.isLoggable()) {

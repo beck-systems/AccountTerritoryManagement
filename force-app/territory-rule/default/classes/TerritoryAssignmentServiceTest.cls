@@ -211,6 +211,61 @@ private class TerritoryAssignmentServiceTest {
   }
 
   @IsTest
+  static void realignmentKeepsAccountsWithEligiblePoolOwners() {
+    List<User> reps = TerritoryTestFactory.createUsers(2);
+    TerritoryTestFactory.createPool(
+      'Default',
+      TerritoryTestFactory.COMMERCIAL,
+      true,
+      reps
+    );
+    TerritoryTriggerHandler.bypassed = true;
+    Account inPool = TerritoryTestFactory.account(
+      'Owner is in the pool',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'OH'
+    );
+    inPool.OwnerId = reps[1].Id;
+    Account outsidePool = TerritoryTestFactory.account(
+      'Owner is not in the pool',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'OH'
+    );
+    insert new List<Account>{ inPool, outsidePool };
+    TerritoryTriggerHandler.bypassed = false;
+
+    String runId = 'test-run-keep';
+    Test.startTest();
+    Database.executeBatch(
+      new TerritoryRealignmentPreviewBatch(
+        TerritoryTestFactory.COMMERCIAL,
+        runId
+      ),
+      200
+    );
+    Test.stopTest();
+
+    List<Territory_Assignment_Log__c> previews = [
+      SELECT Account__c, Assigned_To__c
+      FROM Territory_Assignment_Log__c
+      WHERE Run_Id__c = :runId AND Is_Preview__c = TRUE
+    ];
+    Assert.areEqual(
+      1,
+      previews.size(),
+      'Only the Account owned outside the pool should move'
+    );
+    Assert.areEqual(outsidePool.Id, previews[0].Account__c);
+    Assert.isTrue(
+      new Set<Id>{ reps[0].Id, reps[1].Id }
+        .contains(previews[0].Assigned_To__c),
+      'The moved Account goes to a pool member'
+    );
+  }
+
+  @IsTest
   static void applyBatchCreditsPoolMembers() {
     User rep = TerritoryTestFactory.createUsers(1)[0];
     TerritoryTriggerHandler.bypassed = true;

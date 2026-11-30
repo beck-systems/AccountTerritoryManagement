@@ -86,6 +86,28 @@ public without sharing class TerritoryPoolAllocator {
     return best;
   }
 
+  /**
+   * True when the user is an active, eligible member of the (loaded) pool. Used by realignment to
+   * leave an Account with its current owner instead of rotating it to someone else in the same pool.
+   * The owner already holds the Account, so a capacity cap only counts against them when exceeded.
+   */
+  public Boolean isEligibleMember(Id poolId, Id userId) {
+    List<Pool_Member__c> members = membersByPool.get(poolId);
+    if (members == null || userId == null) {
+      return false;
+    }
+    for (Pool_Member__c member : members) {
+      if (member.User__c != userId) {
+        continue;
+      }
+      return member.User__r != null &&
+        member.User__r.IsActive == true &&
+        (member.Max_Accounts__c == null ||
+        owned(member.User__c) <= member.Max_Accounts__c);
+    }
+    return false;
+  }
+
   /** Saves the updated rotation counters. Call once, after all picks in the transaction. */
   public void commitChanges() {
     if (changed.isEmpty()) {
