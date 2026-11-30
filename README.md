@@ -250,7 +250,9 @@ before anything is deleted:
    three legacy triggers already in the org (`DedupeReminder`, `dupeCase`,
    `comparableOpportunity`) that broke Account and Opportunity inserts.
    No data is deleted.
-2. **Migrate data.** Re-run this until it reports `Accounts left: 0`:
+2. **Migrate data.** Either run it from GitHub (_Actions → Migrate v1 data → Run workflow_), which
+   repeats the script until no Accounts are left and shows the report on the run's summary page,
+   or run it locally until it reports `Accounts left: 0`:
    ```bash
    sf apex run --file scripts/migration/migrate-v1-data.apex --target-org territory-dev
    ```

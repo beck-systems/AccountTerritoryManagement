@@ -1,0 +1,54 @@
+name: Migrate v1 data
+
+# One-time v1 -> v2 data migration, run by hand from the Actions tab.
+# Runs scripts/migration/migrate-v1-data.apex repeatedly (each pass migrates up to 5,000 Accounts)
+# until it reports no Accounts left, then prints the migration report on the run's summary page.
+# The script is idempotent: already-migrated records are skipped, so re-running is safe.
+on:
+  workflow_dispatch:
+    inputs:
+      max_passes:
+        description: "Maximum script passes (5,000 Accounts each)"
+        type: number
+        default: 20
+
+concurrency:
+  group: migrate-v1-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SF_DISABLE_TELEMETRY: "true"
+  SF_AUTOUPDATE_DISABLE: "true"
+
+jobs:
+  migrate:
+    name: Run migration script
+    runs-on: ubuntu-latest
+    environment: salesforce-dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Salesforce CLI
+        run: npm install --global @salesforce/cli
+
+      - name: Authenticate
+        env:
+          SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+        run: |
+          if [ -z "$SFDX_AUTH_URL" ]; then
+            echo "::error::Add the SFDX_AUTH_URL secret (see README > Deployment)."
+            exit 1
+          fi
+          echo "$SFDX_AUTH_URL" > ./authurl
+          sf org login sfdx-url --sfdx-url-file ./authurl --alias target --set-default
+          rm ./authurl
+
+      - name: Migrate until no Accounts are left
+        env:
+          MAX_PASSES: ${{ inputs.max_passes }}
+        run: bash scripts/migration/run-migration.sh "$MAX_PASSES"
