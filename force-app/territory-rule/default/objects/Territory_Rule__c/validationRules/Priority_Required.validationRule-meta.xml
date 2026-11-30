@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Priority_Required</fullName>
+    <active>true</active>
+    <errorConditionFormula
+  >OR(ISBLANK(Priority__c), Priority__c &lt; 0)</errorConditionFormula>
+    <errorDisplayField>Priority__c</errorDisplayField>
+    <errorMessage
+  >Priority is required and cannot be negative. Lower numbers are evaluated first.</errorMessage>
+</ValidationRule>

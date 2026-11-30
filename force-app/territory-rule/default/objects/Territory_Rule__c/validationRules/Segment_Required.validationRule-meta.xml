@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Segment_Required</fullName>
+    <active>true</active>
+    <errorConditionFormula>ISBLANK(TEXT(Segment__c))</errorConditionFormula>
+    <errorDisplayField>Segment__c</errorDisplayField>
+    <errorMessage>Choose the segment this rule applies to.</errorMessage>
+</ValidationRule>

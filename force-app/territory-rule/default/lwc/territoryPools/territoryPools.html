@@ -1,0 +1,136 @@
+<template>
+  <div class="slds-p-around_medium">
+    <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_medium">
+      <p class="slds-col slds-text-body_small slds-text-color_weak">
+        A rep with weight 2 receives about twice as many Accounts as weight 1.
+        Reps who are paused, deactivated or at their cap are skipped
+        automatically. New reps start level with the team instead of receiving a
+        burst of Accounts.
+      </p>
+      <lightning-button
+        class="slds-col_bump-left slds-m-left_medium"
+        variant="brand"
+        label="New pool"
+        icon-name="utility:add"
+        onclick={handleNewPool}
+      ></lightning-button>
+    </div>
+
+    <template lwc:if={segmentsWithoutDefault}>
+      <div
+        class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_medium"
+        role="alert"
+      >
+        <lightning-icon
+          icon-name="utility:warning"
+          size="x-small"
+          class="slds-m-right_x-small"
+          alternative-text="Warning"
+        ></lightning-icon>
+        No default pool for: {segmentsWithoutDefault}. Accounts in these
+        segments that match no rule keep their current owner.
+      </div>
+    </template>
+
+    <template lwc:if={error}>
+      <div class="slds-notify slds-notify_alert slds-alert_error" role="alert">
+        Could not load pools. Make sure you have the Territory Manager
+        permission set.
+      </div>
+    </template>
+
+    <template lwc:if={hasPools}>
+      <template for:each={poolCards} for:item="pool">
+        <lightning-card
+          key={pool.id}
+          title={pool.title}
+          icon-name="standard:team_member"
+          class="slds-m-bottom_medium pool-card"
+        >
+          <div slot="actions">
+            <lightning-button-group>
+              <lightning-button
+                label="Add rep"
+                icon-name="utility:adduser"
+                data-id={pool.id}
+                onclick={handleAddMember}
+              ></lightning-button>
+              <lightning-button
+                label="Edit pool"
+                data-id={pool.id}
+                onclick={handleEditPool}
+              ></lightning-button>
+            </lightning-button-group>
+          </div>
+          <div class="slds-p-horizontal_medium slds-m-bottom_small">
+            <template lwc:if={pool.segment}>
+              <lightning-badge
+                label={pool.segment}
+                class="slds-m-right_x-small"
+              ></lightning-badge>
+            </template>
+            <template lwc:if={pool.isDefault}>
+              <lightning-badge
+                label="Default"
+                class="slds-badge_inverse slds-m-right_x-small"
+              ></lightning-badge>
+            </template>
+            <template lwc:if={pool.isActive}>
+              <span class="slds-text-body_small slds-text-color_weak"
+                >{pool.usage}</span
+              >
+            </template>
+            <template lwc:else>
+              <lightning-badge
+                label="Inactive"
+                class="slds-theme_warning"
+              ></lightning-badge>
+            </template>
+            <template lwc:if={pool.warning}>
+              <p
+                class="slds-text-color_error slds-text-body_small slds-m-top_x-small"
+              >
+                <lightning-icon
+                  icon-name="utility:warning"
+                  size="xx-small"
+                  variant="error"
+                  class="slds-m-right_xx-small"
+                  alternative-text="Warning"
+                ></lightning-icon>
+                {pool.warning}
+              </p>
+            </template>
+          </div>
+          <template lwc:if={pool.hasMembers}>
+            <lightning-datatable
+              key-field="id"
+              data={pool.members}
+              columns={memberColumns}
+              hide-checkbox-column
+              onrowaction={handleMemberAction}
+            ></lightning-datatable>
+          </template>
+          <template lwc:else>
+            <p class="slds-p-horizontal_medium slds-text-color_weak">
+              No reps yet. Use Add rep to build the rotation.
+            </p>
+          </template>
+        </lightning-card>
+      </template>
+    </template>
+    <template lwc:else>
+      <div class="slds-p-around_large slds-text-align_center">
+        <lightning-icon
+          icon-name="utility:groups"
+          size="large"
+          alternative-text=""
+        ></lightning-icon>
+        <h3 class="slds-text-heading_small slds-m-top_small">No pools yet</h3>
+        <p class="slds-text-color_weak">
+          Create a default pool per segment so every Account gets an owner, even
+          when no rule matches.
+        </p>
+      </div>
+    </template>
+  </div>
+</template>

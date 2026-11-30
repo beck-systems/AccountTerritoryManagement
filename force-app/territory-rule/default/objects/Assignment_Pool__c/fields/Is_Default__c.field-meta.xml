@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Is_Default__c</fullName>
+    <description
+  >Receives Accounts in this segment that match no territory rule. One per segment.</description>
+    <inlineHelpText
+  >Accounts in this segment that match no rule are assigned from this pool.</inlineHelpText>
+    <label>Default for Segment</label>
+    <defaultValue>false</defaultValue>
+    <type>Checkbox</type>
+</CustomField>

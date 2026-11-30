@@ -1,9 +1,8 @@
-trigger AccountTerritoryTrigger on Account (after insert, after update) {
-    if (Trigger.isAfter) {
-        if (Trigger.isInsert) {
-            TerritoryTriggerHandler.onAfterInsert(Trigger.new);
-        } else if (Trigger.isUpdate) {
-            TerritoryTriggerHandler.onAfterUpdate(Trigger.new, Trigger.oldMap);
-        }
-    }
+trigger AccountTerritoryTrigger on Account(
+  before insert,
+  before update,
+  after insert,
+  after update
+) {
+  TerritoryTriggerHandler.run();
 }

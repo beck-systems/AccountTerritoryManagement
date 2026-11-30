@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Assigned_User__c</fullName>
+    <description
+  >User who becomes Account owner when this rule matches. Use either this or Assignment Pool.</description>
+    <inlineHelpText
+  >Assign matching Accounts to one person. Leave blank to use an Assignment Pool instead.</inlineHelpText>
+    <label>Assigned User</label>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>Territory Rules</relationshipLabel>
+    <relationshipName>Territory_Rules</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

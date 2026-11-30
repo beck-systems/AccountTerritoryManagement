@@ -1,279 +1,283 @@
-@isTest
+@IsTest
 private class TerritoryAssignmentServiceTest {
+  @IsTest
+  static void manualAssignLocksOwnerAndCascadesChildren() {
+    List<User> reps = TerritoryTestFactory.createUsers(2);
+    Account acc = TerritoryTestFactory.account(
+      'Acme',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY'
+    );
+    insert acc;
+    Contact ownedByPrevious = new Contact(
+      LastName = 'Moves',
+      AccountId = acc.Id
+    );
+    Contact ownedBySpecialist = new Contact(
+      LastName = 'Stays',
+      AccountId = acc.Id,
+      OwnerId = reps[1].Id
+    );
+    insert new List<Contact>{ ownedByPrevious, ownedBySpecialist };
+    Opportunity openOpp = new Opportunity(
+      Name = 'Open',
+      AccountId = acc.Id,
+      StageName = 'Prospecting',
+      CloseDate = Date.today().addDays(30)
+    );
+    insert openOpp;
 
-    @testSetup
-    static void setupData() {
-        Profile p = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
-        List<User> testUsers = new List<User>();
-        for (Integer i = 0; i < 3; i++) {
-            testUsers.add(new User(
-                Alias = 'tusr' + i,
-                Email = 'testuser' + i + '@example.com',
-                EmailEncodingKey = 'UTF-8',
-                LastName = 'Testing' + i,
-                LanguageLocaleKey = 'en_US',
-                LocaleSidKey = 'en_US',
-                ProfileId = p.Id,
-                TimeZoneSidKey = 'America/Los_Angeles',
-                UserName = 'territorytestuser' + i + '@example.com.antigravity'
-            ));
-        }
-        insert testUsers;
+    Test.startTest();
+    TerritoryAssignmentService.manualAssign(acc.Id, reps[0].Id, true);
+    Test.stopTest();
 
-        List<Territory_Rule__c> rules = new List<Territory_Rule__c>();
-        
-        rules.add(new Territory_Rule__c(
-            Business_Line__c = 'Commercial',
-            Address_Type__c = 'Billing',
-            State__c = 'IL',
-            Country__c = 'US',
-            Assigned_User_Id__c = testUsers[0].Id,
-            Priority__c = 10,
-            Is_Active__c = true
-        ));
+    Account saved = [
+      SELECT OwnerId, Owner_Locked__c
+      FROM Account
+      WHERE Id = :acc.Id
+    ];
+    Assert.areEqual(reps[0].Id, saved.OwnerId);
+    Assert.isTrue(saved.Owner_Locked__c);
+    Assert.areEqual(
+      reps[0].Id,
+      [SELECT OwnerId FROM Contact WHERE Id = :ownedByPrevious.Id].OwnerId
+    );
+    Assert.areEqual(
+      reps[1].Id,
+      [SELECT OwnerId FROM Contact WHERE Id = :ownedBySpecialist.Id].OwnerId,
+      'Contacts owned by someone else stay put'
+    );
+    Assert.areEqual(
+      reps[0].Id,
+      [SELECT OwnerId FROM Opportunity WHERE Id = :openOpp.Id].OwnerId
+    );
 
-        rules.add(new Territory_Rule__c(
-            Business_Line__c = 'Commercial',
-            Address_Type__c = 'Shipping',
-            State__c = 'CA',
-            Country__c = '',
-            Assigned_User_Id__c = testUsers[1].Id,
-            Priority__c = 20,
-            Is_Active__c = true
-        ));
+    List<Territory_Assignment_Log__c> logs = TerritoryTestFactory.logsFor(
+      acc.Id
+    );
+    Territory_Assignment_Log__c manual = logs[logs.size() - 1];
+    Assert.areEqual(
+      TerritoryAssignmentService.METHOD_MANUAL,
+      manual.Assignment_Method__c
+    );
+    Assert.isTrue(manual.Notes__c.contains('locked'));
+  }
 
-        insert rules;
+  @IsTest
+  static void cascadeRespectsSettings() {
+    List<User> reps = TerritoryTestFactory.createUsers(1);
+    Account acc = new Account(Name = 'No cascade');
+    insert acc;
+    Contact c = new Contact(LastName = 'Stays', AccountId = acc.Id);
+    insert c;
 
-        Round_Robin_State__c rrState = new Round_Robin_State__c(
-            Business_Line__c = 'Commercial',
-            User_Ids__c = testUsers[1].Id + '\n' + testUsers[2].Id,
-            Last_Index__c = -1
-        );
-        insert rrState;
+    TerritoryOwnershipCascade.settingOverride = new Territory_Setting__mdt(
+      Cascade_Contacts__c = false,
+      Cascade_Open_Opportunities__c = false
+    );
+    Test.startTest();
+    TerritoryAssignmentService.manualAssign(acc.Id, reps[0].Id);
+    Test.stopTest();
+
+    Assert.areEqual(
+      UserInfo.getUserId(),
+      [SELECT OwnerId FROM Contact WHERE Id = :c.Id].OwnerId
+    );
+  }
+
+  @IsTest
+  static void manualAssignRejectsInactiveUsers() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    System.runAs(new User(Id = UserInfo.getUserId())) {
+      rep.IsActive = false;
+      update rep;
     }
-
-    @isTest
-    static void testBillingStateMatch() {
-        User u0 = [SELECT Id FROM User WHERE UserName = 'territorytestuser0@example.com.antigravity' LIMIT 1];
-        
-        Account acc = new Account(
-            Name = 'IL Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'IL',
-            BillingCountry = 'US'
-        );
-
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
-
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u0.Id, updatedAcc.OwnerId, 'Owner should be assigned to User 0 based on Billing State Match');
-
-        List<Territory_Assignment_Log__c> logs = [SELECT Assignment_Method__c, Matched_Rule__c FROM Territory_Assignment_Log__c WHERE Account__c = :acc.Id];
-        System.assertEquals(1, logs.size());
-        System.assertEquals('Rule Match', logs[0].Assignment_Method__c);
+    Account acc = new Account(Name = 'Acme');
+    insert acc;
+    try {
+      TerritoryAssignmentService.manualAssign(acc.Id, rep.Id);
+      Assert.fail('Expected an exception');
+    } catch (TerritoryAssignmentService.TerritoryException e) {
+      Assert.isTrue(e.getMessage().contains('active user'));
     }
+  }
 
-    @isTest
-    static void testShippingStateMatch() {
-        User u1 = [SELECT Id FROM User WHERE UserName = 'territorytestuser1@example.com.antigravity' LIMIT 1];
-        
-        Account acc = new Account(
-            Name = 'CA Corp',
-            Account_Segment__c = 'Commercial',
-            ShippingState = 'CA',
-            ShippingCountry = 'US'
-        );
+  @IsTest
+  static void realignmentPreviewsThenAppliesExactlyWhatWasPreviewed() {
+    List<User> reps = TerritoryTestFactory.createUsers(3);
+    TerritoryTriggerHandler.bypassed = true;
+    List<Account> accounts = new List<Account>{
+      TerritoryTestFactory.account(
+        'Moves',
+        TerritoryTestFactory.COMMERCIAL,
+        'US',
+        'NY'
+      ),
+      TerritoryTestFactory.account(
+        'Locked',
+        TerritoryTestFactory.COMMERCIAL,
+        'US',
+        'NY'
+      ),
+      TerritoryTestFactory.account(
+        'Changes owner later',
+        TerritoryTestFactory.COMMERCIAL,
+        'US',
+        'NY'
+      )
+    };
+    accounts[1].Owner_Locked__c = true;
+    insert accounts;
+    TerritoryTriggerHandler.bypassed = false;
+    insert TerritoryTestFactory.userRule(
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY',
+      reps[0].Id,
+      10
+    );
 
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
+    String runId = 'test-run-1';
+    Test.startTest();
+    Database.executeBatch(
+      new TerritoryRealignmentPreviewBatch(
+        TerritoryTestFactory.COMMERCIAL,
+        runId
+      ),
+      200
+    );
+    Test.stopTest();
 
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u1.Id, updatedAcc.OwnerId, 'Owner should be assigned to User 1 based on Shipping State Match');
-    }
+    Assert.areEqual(
+      2,
+      [
+        SELECT COUNT()
+        FROM Territory_Assignment_Log__c
+        WHERE Run_Id__c = :runId AND Is_Preview__c = TRUE
+      ],
+      'Locked Account is excluded'
+    );
+    Assert.areEqual(
+      UserInfo.getUserId(),
+      [SELECT OwnerId FROM Account WHERE Id = :accounts[0].Id].OwnerId,
+      'Preview changes nothing'
+    );
 
-    @isTest
-    static void testWildcardCountryMatch() {
-        User u1 = [SELECT Id FROM User WHERE UserName = 'territorytestuser1@example.com.antigravity' LIMIT 1];
-        
-        Account acc = new Account(
-            Name = 'Canada CA Corp',
-            Account_Segment__c = 'Commercial',
-            ShippingState = 'CA',
-            ShippingCountry = 'Canada'
-        );
+    // Someone moves one Account by hand between preview and apply.
+    TerritoryTriggerHandler.bypassed = true;
+    update new Account(Id = accounts[2].Id, OwnerId = reps[2].Id);
+    TerritoryTriggerHandler.bypassed = false;
 
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
+    TerritoryAssignmentService.applyPreview(
+      [
+        SELECT
+          Id,
+          Account__c,
+          Assigned_To__c,
+          Previous_Owner__c,
+          Assignment_Method__c,
+          Assignment_Pool__c,
+          Matched_Rule__c,
+          Business_Line__c,
+          Notes__c
+        FROM Territory_Assignment_Log__c
+        WHERE Run_Id__c = :runId AND Is_Preview__c = TRUE
+      ],
+      runId
+    );
 
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u1.Id, updatedAcc.OwnerId, 'Wildcard country should match and assign to User 1');
-    }
+    Assert.areEqual(
+      reps[0].Id,
+      [SELECT OwnerId FROM Account WHERE Id = :accounts[0].Id].OwnerId
+    );
+    Assert.areEqual(
+      reps[2].Id,
+      [SELECT OwnerId FROM Account WHERE Id = :accounts[2].Id].OwnerId,
+      'Stale preview row must be skipped'
+    );
+    Territory_Assignment_Log__c skipped = [
+      SELECT Notes__c
+      FROM Territory_Assignment_Log__c
+      WHERE
+        Run_Id__c = :runId
+        AND Is_Preview__c = FALSE
+        AND Account__c = :accounts[2].Id
+    ];
+    Assert.isTrue(
+      skipped.Notes__c.contains('owner changed after the preview'),
+      skipped.Notes__c
+    );
+  }
 
-    @isTest
-    static void testPriorityOrdering() {
-        User u2 = [SELECT Id FROM User WHERE UserName = 'territorytestuser2@example.com.antigravity' LIMIT 1];
-        
-        insert new Territory_Rule__c(
-            Business_Line__c = 'Commercial',
-            Address_Type__c = 'Billing',
-            State__c = 'IL',
-            Country__c = 'US',
-            Assigned_User_Id__c = u2.Id,
-            Priority__c = 5,
-            Is_Active__c = true
-        );
+  @IsTest
+  static void applyBatchCreditsPoolMembers() {
+    User rep = TerritoryTestFactory.createUsers(1)[0];
+    TerritoryTriggerHandler.bypassed = true;
+    Account acc = TerritoryTestFactory.account(
+      'Pool target',
+      TerritoryTestFactory.COMMERCIAL,
+      'US',
+      'NY'
+    );
+    insert acc;
+    TerritoryTriggerHandler.bypassed = false;
+    Assignment_Pool__c pool = TerritoryTestFactory.createPool(
+      'Default',
+      TerritoryTestFactory.COMMERCIAL,
+      true,
+      new List<User>{ rep }
+    );
+    insert new Territory_Assignment_Log__c(
+      Account__c = acc.Id,
+      Assigned_To__c = rep.Id,
+      Previous_Owner__c = UserInfo.getUserId(),
+      Assignment_Method__c = TerritoryAssignmentService.METHOD_ROUND_ROBIN,
+      Assignment_Pool__c = pool.Id,
+      Business_Line__c = TerritoryTestFactory.COMMERCIAL,
+      Triggered_By__c = TerritoryAssignmentService.SOURCE_PREVIEW,
+      Is_Preview__c = true,
+      Run_Id__c = 'run-2'
+    );
 
-        Account acc = new Account(
-            Name = 'IL Priority Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'IL',
-            BillingCountry = 'US'
-        );
+    Test.startTest();
+    Database.executeBatch(new TerritoryRealignmentApplyBatch('run-2'), 200);
+    Test.stopTest();
 
-        Test.startTest();
-        insert acc;
-        Test.stopTest();
+    Assert.areEqual(
+      rep.Id,
+      [SELECT OwnerId FROM Account WHERE Id = :acc.Id].OwnerId
+    );
+    Assert.areEqual(
+      1,
+      [
+          SELECT Assignments_Received__c
+          FROM Pool_Member__c
+          WHERE Assignment_Pool__c = :pool.Id
+        ]
+        .Assignments_Received__c.intValue()
+    );
+  }
 
-        Account updatedAcc = [SELECT OwnerId FROM Account WHERE Id = :acc.Id];
-        System.assertEquals(u2.Id, updatedAcc.OwnerId, 'Lower priority number (5 vs 10) rule should win and assign to User 2');
-    }
+  @IsTest
+  static void logsAreAppendOnly() {
+    Account acc = TerritoryTestFactory.account(
+      'Audit',
+      TerritoryTestFactory.SMALL_BUSINESS,
+      'US',
+      'NY'
+    );
+    insert acc;
+    Territory_Assignment_Log__c log = TerritoryTestFactory.logsFor(acc.Id)[0];
 
-    @isTest
-    static void testRoundRobinFallbackAndRotation() {
-        User u1 = [SELECT Id FROM User WHERE UserName = 'territorytestuser1@example.com.antigravity' LIMIT 1];
-        User u2 = [SELECT Id FROM User WHERE UserName = 'territorytestuser2@example.com.antigravity' LIMIT 1];
-
-        Account acc1 = new Account(
-            Name = 'NY Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-        Account acc2 = new Account(
-            Name = 'TX Corp',
-            Account_Segment__c = 'Commercial',
-            BillingState = 'TX',
-            BillingCountry = 'US'
-        );
-
-        Test.startTest();
-        insert acc1;
-        insert acc2;
-        Test.stopTest();
-
-        Account updatedAcc1 = [SELECT OwnerId FROM Account WHERE Id = :acc1.Id];
-        Account updatedAcc2 = [SELECT OwnerId FROM Account WHERE Id = :acc2.Id];
-
-        System.assertEquals(u1.Id, updatedAcc1.OwnerId, 'First round robin should assign User 1');
-        System.assertEquals(u2.Id, updatedAcc2.OwnerId, 'Second round robin should assign User 2');
-
-        List<Territory_Assignment_Log__c> logs = [SELECT Assignment_Method__c, Notes__c FROM Territory_Assignment_Log__c WHERE Account__c IN (:acc1.Id, :acc2.Id) ORDER BY CreatedDate ASC];
-        System.assertEquals(2, logs.size());
-        System.assertEquals('Round Robin', logs[0].Assignment_Method__c);
-        System.assertEquals('Round Robin', logs[1].Assignment_Method__c);
-    }
-
-    @isTest
-    static void testRoundRobinWrapAround() {
-        User u1 = [SELECT Id FROM User WHERE UserName = 'territorytestuser1@example.com.antigravity' LIMIT 1];
-        User u2 = [SELECT Id FROM User WHERE UserName = 'territorytestuser2@example.com.antigravity' LIMIT 1];
-
-        List<Account> accs = new List<Account>{
-            new Account(Name = 'NY Corp 1', Account_Segment__c = 'Commercial', BillingState = 'NY', BillingCountry = 'US'),
-            new Account(Name = 'NY Corp 2', Account_Segment__c = 'Commercial', BillingState = 'NY', BillingCountry = 'US'),
-            new Account(Name = 'NY Corp 3', Account_Segment__c = 'Commercial', BillingState = 'NY', BillingCountry = 'US')
-        };
-
-        Test.startTest();
-        insert accs;
-        Test.stopTest();
-
-        Account updatedAcc1 = [SELECT OwnerId FROM Account WHERE Id = :accs[0].Id];
-        Account updatedAcc2 = [SELECT OwnerId FROM Account WHERE Id = :accs[1].Id];
-        Account updatedAcc3 = [SELECT OwnerId FROM Account WHERE Id = :accs[2].Id];
-
-        System.assertEquals(u1.Id, updatedAcc1.OwnerId);
-        System.assertEquals(u2.Id, updatedAcc2.OwnerId);
-        System.assertEquals(u1.Id, updatedAcc3.OwnerId, 'Third round robin should wrap around back to User 1');
-    }
-
-    @isTest
-    static void testBulkAssignment() {
-        User u0 = [SELECT Id FROM User WHERE UserName = 'territorytestuser0@example.com.antigravity' LIMIT 1];
-
-        List<Account> bulkAccounts = new List<Account>();
-        for (Integer i = 0; i < 50; i++) {
-            bulkAccounts.add(new Account(
-                Name = 'Bulk Account ' + i,
-                Account_Segment__c = 'Commercial',
-                BillingState = 'IL',
-                BillingCountry = 'US'
-            ));
-        }
-
-        Test.startTest();
-        insert bulkAccounts;
-        Test.stopTest();
-
-        List<Account> updatedAccounts = [SELECT OwnerId FROM Account WHERE Id IN :bulkAccounts];
-        System.assertEquals(50, updatedAccounts.size());
-        for (Account a : updatedAccounts) {
-            System.assertEquals(u0.Id, a.OwnerId, 'All bulk accounts should be assigned to User 0');
-        }
-
-        List<Territory_Assignment_Log__c> logs = [SELECT Id FROM Territory_Assignment_Log__c WHERE Account__c IN :bulkAccounts];
-        System.assertEquals(50, logs.size(), 'Logs should be created for each bulk account processed');
-    }
-
-    @isTest
-    static void testRoundRobinMissingOrEmpty() {
-        // Test when segment is Partners (which has no Round Robin State or rules set up)
-        Account partnersAcc = new Account(
-            Name = 'Partners Corp',
-            Account_Segment__c = 'Partners',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-        
-        // Also create a Round Robin State with blank User IDs for Small Business
-        Round_Robin_State__c emptyRRS = new Round_Robin_State__c(
-            Business_Line__c = 'Small Business',
-            User_Ids__c = '',
-            Last_Index__c = -1
-        );
-        insert emptyRRS;
-        
-        Account smallBusAcc = new Account(
-            Name = 'Small Bus Corp',
-            Account_Segment__c = 'Small Business',
-            BillingState = 'NY',
-            BillingCountry = 'US'
-        );
-
-        // Also test account segment blank fallback
-        Account blankSegmentAcc = new Account(
-            Name = 'Blank Segment Corp',
-            Account_Segment__c = ''
-        );
-
-        Test.startTest();
-        insert partnersAcc;
-        insert smallBusAcc;
-        insert blankSegmentAcc;
-        // Also test null list and empty list check
-        TerritoryAssignmentService.assign(null, 'Insert');
-        TerritoryAssignmentService.assign(new List<Account>(), 'Insert');
-        Test.stopTest();
-
-        List<Territory_Assignment_Log__c> logs = [
-            SELECT Assignment_Method__c, Notes__c, Business_Line__c 
-            FROM Territory_Assignment_Log__c 
-            WHERE Account__c IN (:partnersAcc.Id, :smallBusAcc.Id)
-        ];
-        System.assertEquals(2, logs.size());
-    }
+    log.Notes__c = 'tampered';
+    Assert.isFalse(
+      Database.update(log, false).isSuccess(),
+      'Edits are blocked by validation rule'
+    );
+    Assert.isFalse(
+      Database.delete(log, false).isSuccess(),
+      'Deletes are blocked without Territory Log Purge'
+    );
+  }
 }

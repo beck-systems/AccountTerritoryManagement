@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>Territory_Management_Bypass</name>
+    </customPermissions>
+    <description
+  >For integration users and bulk data loads: Account saves by this user skip automatic territory assignment.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Territory Assignment Bypass</label>
+</PermissionSet>

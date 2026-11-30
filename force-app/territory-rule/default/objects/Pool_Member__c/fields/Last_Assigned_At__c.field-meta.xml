@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Last_Assigned_At__c</fullName>
+    <description
+  >Tie-breaker for round robin: the longest-waiting member goes first.</description>
+    <label>Last Assigned At</label>
+    <required>false</required>
+    <type>DateTime</type>
+</CustomField>

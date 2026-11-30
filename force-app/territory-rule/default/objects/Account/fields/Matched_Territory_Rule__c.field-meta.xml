@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Matched_Territory_Rule__c</fullName>
+    <description
+  >Territory rule that last assigned this Account. Blank when assigned by a default pool or manually.</description>
+    <label>Matched Territory Rule</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>Territory_Rule__c</referenceTo>
+    <relationshipLabel>Matched Accounts</relationshipLabel>
+    <relationshipName>Matched_Accounts</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

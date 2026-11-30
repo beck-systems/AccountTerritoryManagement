@@ -1,0 +1,42 @@
+.tile {
+  height: 100%;
+}
+
+.owner-bars {
+  max-width: 40rem;
+}
+
+.owner-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.owner-bar__name {
+  flex: 0 0 11rem;
+}
+
+.owner-bar__track {
+  flex: 1 1 auto;
+  height: 0.75rem;
+  background: var(--slds-g-color-neutral-base-95, #f3f3f3);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.owner-bar__fill {
+  display: block;
+  height: 100%;
+  background: var(--slds-g-color-brand-base-50, #0176d3);
+}
+
+.owner-bar__value {
+  flex: 0 0 3rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-table {
+  height: 28rem;
+}
