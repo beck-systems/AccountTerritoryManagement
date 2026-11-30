@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+    Phase 2 (run ONCE, manually, after scripts/migration/migrate-v1-data.apex reports nothing left to migrate).
+    Deletes the v1 data model. Deleted fields and objects stay in the Recycle Bin for 15 days.
+    Trigger it from GitHub: Actions > Salesforce CI/CD > Run workflow > cleanup_v1 = true.
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>territoryRuleManager</members>
+        <name>LightningComponentBundle</name>
+    </types>
+    <types>
+        <members>TerritoryRuleController</members>
+        <members>TerritoryRuleControllerTest</members>
+        <name>ApexClass</name>
+    </types>
+    <types>
+        <members>Account.Account_Segment__c</members>
+        <members>Territory_Rule__c.Business_Line__c</members>
+        <members>Territory_Rule__c.Assigned_User_Id__c</members>
+        <members>Territory_Rule__c.Assigned_User_Name__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Round_Robin_State__c</members>
+        <name>CustomObject</name>
+    </types>
+    <version>62.0</version>
+</Package>

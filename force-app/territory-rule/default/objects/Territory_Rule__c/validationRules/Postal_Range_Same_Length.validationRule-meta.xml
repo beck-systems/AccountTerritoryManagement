@@ -3,8 +3,8 @@
     <fullName>Postal_Range_Same_Length</fullName>
     <active>true</active>
     <errorConditionFormula
-  >AND(NOT(ISBLANK(Postal_Code_Start__c)), NOT(ISBLANK(Postal_Code_End__c)), OR(LEN(Postal_Code_Start__c) &lt;&gt; LEN(Postal_Code_End__c), Postal_Code_End__c &lt; Postal_Code_Start__c))</errorConditionFormula>
+  >AND(NOT(ISBLANK(Postal_Code_Start__c)), NOT(ISBLANK(Postal_Code_End__c)), LEN(Postal_Code_Start__c) &lt;&gt; LEN(Postal_Code_End__c))</errorConditionFormula>
     <errorDisplayField>Postal_Code_End__c</errorDisplayField>
     <errorMessage
-  >Postal Code End must be the same length as Start and not lower than it.</errorMessage>
+  >Postal Code Start and End must be the same length (for example 10000 and 14999).</errorMessage>
 </ValidationRule>
