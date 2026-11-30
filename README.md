@@ -247,7 +247,8 @@ before anything is deleted:
 
 1. **Deploy v2** (merge to `main`). The new objects and fields are added next to the old ones.
    The old console and controller are removed (`manifest/phase1-replace-v1-ui`), along with
-   two legacy Account triggers (`DedupeReminder`, `dupeCase`) that broke every Account insert.
+   three legacy triggers already in the org (`DedupeReminder`, `dupeCase`,
+   `comparableOpportunity`) that broke Account and Opportunity inserts.
    No data is deleted.
 2. **Migrate data.** Re-run this until it reports `Accounts left: 0`:
    ```bash

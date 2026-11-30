@@ -147,7 +147,7 @@ public with sharing class TerritoryAdminController {
   public static SimulationResult simulateAddress(SimulationInput input) {
     try {
       if (input == null || String.isBlank(input.segment)) {
-        throw new AuraHandledException('Choose a segment to simulate.');
+        throw userError('Choose a segment to simulate.');
       }
       return simulate(
         new Account(
@@ -235,7 +235,7 @@ public with sharing class TerritoryAdminController {
     try {
       requireManageAccess();
       if (String.isBlank(runId)) {
-        throw new AuraHandledException('Run a preview first.');
+        throw userError('Run a preview first.');
       }
       Integer applied = [
         SELECT COUNT()
@@ -243,7 +243,7 @@ public with sharing class TerritoryAdminController {
         WHERE Run_Id__c = :runId AND Is_Preview__c = FALSE
       ];
       if (applied > 0) {
-        throw new AuraHandledException(
+        throw userError(
           'This preview has already been applied. Run a new preview.'
         );
       }
@@ -424,7 +424,7 @@ public with sharing class TerritoryAdminController {
         LIMIT 1
       ];
       if (access.isEmpty() || !access[0].HasTransferAccess) {
-        throw new AuraHandledException(
+        throw userError(
           'You do not have permission to change the owner of this Account.'
         );
       }
@@ -474,7 +474,7 @@ public with sharing class TerritoryAdminController {
 
   private static void requireRuleAccess() {
     if (!Schema.SObjectType.Territory_Rule__c.isAccessible()) {
-      throw new AuraHandledException(
+      throw userError(
         'You need the Territory Manager permission set to use the simulator.'
       );
     }
@@ -482,10 +482,20 @@ public with sharing class TerritoryAdminController {
 
   private static void requireManageAccess() {
     if (!Schema.SObjectType.Territory_Rule__c.isUpdateable()) {
-      throw new AuraHandledException(
+      throw userError(
         'You need the Territory Manager permission set to run a realignment.'
       );
     }
+  }
+
+  /**
+   * AuraHandledException only exposes its text to getMessage() (and to anything that logs it)
+   * when setMessage() is also called, so every user-facing error is built here.
+   */
+  private static AuraHandledException userError(String message) {
+    AuraHandledException aura = new AuraHandledException(message);
+    aura.setMessage(message);
+    return aura;
   }
 
   @TestVisible
@@ -496,9 +506,7 @@ public with sharing class TerritoryAdminController {
     String message = e instanceof DmlException
       ? ((DmlException) e).getDmlMessage(0)
       : e.getMessage();
-    AuraHandledException aura = new AuraHandledException(message);
-    aura.setMessage(message);
-    return aura;
+    return userError(message);
   }
 
   // ---------------------------------------------------------------------------------------------
