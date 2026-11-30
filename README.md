@@ -9,6 +9,8 @@ preview-then-apply workflow, and see the full **audit history** of every ownersh
 Built on the Salesforce platform with Apex, Lightning Web Components, Custom Metadata and a
 GitHub Actions deployment pipeline.
 
+![The simulator explaining why a Texas address goes to Dana Reyes: three rules checked and rejected with reasons, the fourth matched](images/console-simulator.png)
+
 ---
 
 ## The business problem
@@ -80,7 +82,32 @@ The **Territory Management** tab has five areas.
 | **Realignment**        | After changing territories: **Preview** runs a batch job that records who _would_ move, with totals per new owner. Accounts already owned by an eligible member of the pool they route to stay put. **Apply** moves exactly those Accounts and skips any that were edited, locked or reassigned since the preview. |
 | **Reassign & History** | Look up an Account, see how it got its owner, reassign it (with optional owner lock), and read its full assignment history.                                                                                                                                                                                        |
 
-> _`images/territory-management-console.png` shows the v1 console. Replace it with v2 screenshots after deploying._
+### A walk through the console
+
+The screenshots below come from a Developer Edition org loaded with the [demo data](#demo-data),
+followed by two territory changes: Commercial Illinois and Texas moved to Dana Reyes, and Priya
+Natarajan went on leave.
+
+**Rules.** Filtered to Commercial: a state rule, a postal range and the two new Illinois and
+Texas rules, evaluated in priority order.
+
+![Rules tab filtered to the Commercial segment](images/console-rules.png)
+
+**Pools.** Weighted shares per rep. Priya is paused, so her share of new Small Business
+Accounts drops to 0% and the remaining reps absorb it. Sam has a cap of 8 Accounts.
+
+![Pools tab with four pools, weights, shares, ownership caps and a paused rep](images/console-pools.png)
+
+**Realignment.** With Priya paused, the preview moves only her four pool Accounts and shows who
+receives them. Accounts already owned by a rep who is still receiving stay where they are.
+Nothing changes until **Apply**.
+
+![Realignment preview: 4 Accounts move from Priya Natarajan to Marcus Chen and Sam Okafor](images/console-realignment.png)
+
+**Reassign & History.** Grand Hotels moved to Dana when the Illinois rule was added. The
+history shows the preview and the applied realignment, with the rule that caused it.
+
+![Reassign and History tab for Grand Hotels & Resorts showing its realignment history](images/console-reassign-history.png)
 
 ---
 
@@ -288,13 +315,13 @@ before anything is deleted:
 Five Apex test classes cover the engine end to end. Each runs as part of every validation and
 deploy.
 
-| Test class                       | Covers                                                                                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AccountTerritoryTriggerTest`    | Rule match, rule → pool, default pool fallback, unassigned logging, address change vs unrelated edit, owner lock, both bypass paths, and 200-record bulk insert (even spread, query budget). |
-| `TerritoryRuleMatcherTest`       | Alias normalization, priority order, billing-only rules, postal prefix and range, inactive assignee.                                                                                         |
-| `TerritoryPoolAllocatorTest`     | Weight shares (2:1 gives exactly 20/10 over 30 picks), inactive users, capacity, counter persistence, fair seeding of new reps.                                                              |
-| `TerritoryAssignmentServiceTest` | Manual reassign with lock and cascade, cascade settings, inactive target, realignment preview → apply with stale-row skipping, pool crediting, append-only logs.                             |
-| `TerritoryAdminControllerTest`   | Every console endpoint, run as a user holding only the Territory Manager permission set (which also proves that permission set is complete).                                                 |
+| Test class                       | Covers                                                                                                                                                                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AccountTerritoryTriggerTest`    | Rule match, rule → pool, default pool fallback, unassigned logging, address change vs unrelated edit, owner lock, both bypass paths, and 200-record bulk insert (even spread, query budget).                                  |
+| `TerritoryRuleMatcherTest`       | Alias normalization, priority order, billing-only rules, postal prefix and range, inactive assignee.                                                                                                                          |
+| `TerritoryPoolAllocatorTest`     | Weight shares (2:1 gives exactly 20/10 over 30 picks), inactive users, capacity, counter persistence, fair seeding of new reps.                                                                                               |
+| `TerritoryAssignmentServiceTest` | Manual reassign with lock and cascade, cascade settings, inactive target, realignment preview → apply with stale-row skipping, realignment keeping Accounts already owned by a pool member, pool crediting, append-only logs. |
+| `TerritoryAdminControllerTest`   | Every console endpoint, run as a user holding only the Territory Manager permission set (which also proves that permission set is complete).                                                                                  |
 
 Run locally:
 
